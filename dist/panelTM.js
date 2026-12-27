@@ -3,7 +3,7 @@
 import {tr} from './idioma.js'
 import {pesos} from './arsenal.js'
 import {NIVELES} from './peligroTM.js'
-const {abs,max,min,round}=Math
+const {abs,max,min}=Math
 const COLORES=['#7ddf8a','#cfd8dc','#ffcc4d','#ff6b5c']
 export const reloj=s=>(s<0?'-':'')+Math.floor(abs(s)/60)+':'+String(Math.floor(abs(s)%60)).padStart(2,'0')
 const limpio=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
@@ -37,7 +37,7 @@ export function panelTM({hud,opcion}){
    #turnoTM .parada{font-size:14px;margin-top:4px}#turnoTM .obj,#turnoTM .evento{font-size:12px}#andenTM{bottom:calc(var(--bot) + 150px)}
    #hud:has(#estrellas:not([hidden])) #turnoTM{top:calc(var(--top) + 156px)}
    #hud:has(#enLinea:not([hidden])) #turnoTM,#hud:has(#lectura:not([hidden])) #turnoTM{display:none}}
-  @media(pointer:coarse) and (max-height:480px){#turnoTM{top:calc(var(--top) + 60px)}#turnoTM .riesgo,#turnoTM .animo{display:none}#andenTM{bottom:calc(var(--bot) + 20px)}}`
+  @media(pointer:coarse) and (max-height:480px){#turnoTM{top:calc(var(--top) + 48px);right:calc(var(--mx) + 122px);width:226px}#turnoTM .riesgo,#turnoTM .animo{display:none}#andenTM{bottom:calc(var(--bot) + 20px)}}`
  document.head.appendChild(estilo)
  const panel=document.createElement('div'),anden=document.createElement('div')
  panel.id='turnoTM';anden.id='andenTM';panel.hidden=anden.hidden=true

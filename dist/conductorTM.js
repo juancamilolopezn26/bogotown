@@ -14,7 +14,7 @@ import {puntoMini} from './personajes.js'
 import {arsenal,pesos} from './arsenal.js'
 import {segun} from './leyendas.js'
 import {tr} from './idioma.js'
-const {abs,atan2,cos,exp,floor,hypot,max,min,round,sin,sqrt}=Math
+const {abs,atan2,cos,floor,hypot,max,min,round,sin,sqrt}=Math
 const dif=(a,b)=>atan2(sin(a-b),cos(a-b)),limitar=(x,a,b)=>min(b,max(a,x))
 const CLAVE='bogotown.troncal',COLOR='#ffc93c',AMARILLO=0xffc93c,VERDE=0x4cd964
 const LEJOS=14

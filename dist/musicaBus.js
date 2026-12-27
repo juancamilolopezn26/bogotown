@@ -36,13 +36,14 @@ async function grabar(genero,afina){
  const voz=(t,n,dura,nivel,k)=>{
   const hz=f0(n)*(afina?1:2**((azar()-.42)*2.1/12)),o=c.createOscillator(),v=c.createOscillator(),pv=c.createGain(),g=c.createGain()
   o.type='sawtooth';o.frequency.setValueAtTime(hz*.965,t);o.frequency.linearRampToValueAtTime(hz,t+.07)
-  v.frequency.value=5.4;pv.gain.setValueAtTime(0,t);pv.gain.linearRampToValueAtTime(hz*(afina?.011:.028),t+min(.4,dura));v.connect(pv).connect(o.frequency)
+  v.frequency.value=5.4;pv.gain.setValueAtTime(0,t);pv.gain.linearRampToValueAtTime(hz*(afina?.011:.028),t+Math.min(.4,dura));v.connect(pv).connect(o.frequency)
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(nivel,t+.045);g.gain.setValueAtTime(nivel,t+dura*.75);g.gain.linearRampToValueAtTime(0,t+dura)
   for(const [hzF,peso] of VOCALES[k%3]){const f=c.createBiquadFilter(),p=c.createGain();f.type='bandpass';f.frequency.value=hzF;f.Q.value=7;p.gain.value=peso;o.connect(f).connect(p).connect(g)}
   g.connect(sale);o.start(t);v.start(t);o.stop(t+dura+.02);v.stop(t+dura+.02)
  }
  const corre=()=>afina?0:azar()*.11
  for(const [i,[bajo,voces]] of acordes.entries()){
+  await new Promise(r=>setTimeout(r)) // un compás por turno, para no trabar un cuadro
   const t=i*4*pulso
   if(ritmo){
    // Beatbox: bombo, caja y platillo de boca.
@@ -61,13 +62,18 @@ async function grabar(genero,afina){
  if(canto)for(const [i,[k,n,d]] of canto.entries())voz(k*pulso+corre()*1.6,n-(genero==='bolero'?12:5),d*pulso*.96,.62,i)
  return c.startRendering()
 }
-// {parar()}. `salida` es {c,destino} de sonidos.js, o null si el sonido está apagado.
-export function cantar(salida,genero,afina,nivel=.34){
- let f=null,g=null,fin=false
+function cinta(genero,afina){
  const clave=genero+afina
+ if(!cintas.has(clave))cintas.set(clave,grabar(genero,afina).catch(()=>null))
+ return cintas.get(clave)
+}
+// Mientras la persona se sube al bus se va grabando lo que va a cantar.
+export const ensayar=(salida,genero,afina)=>{if(salida)cinta(genero,afina)}
+// {parar()}. `salida` es {c,destino} de sonidos.js, o null si el sonido está apagado.
+export function cantar(salida,genero,afina,nivel=.9){
+ let f=null,g=null,fin=false
  if(salida){
-  if(!cintas.has(clave))cintas.set(clave,grabar(genero,afina).catch(()=>null))
-  cintas.get(clave).then(b=>{
+  cinta(genero,afina).then(b=>{
    if(fin||!b)return
    const t=salida.c.currentTime
    f=salida.c.createBufferSource();g=salida.c.createGain();f.buffer=b;f.loop=true

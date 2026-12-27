@@ -4,7 +4,7 @@
 import {POSE} from './figurasTM.js'
 import {libreBus,PISO_BUS} from './interiorArticulado.js'
 import {arsenal,pesos} from './arsenal.js'
-import {cantar,aplaudir,GENEROS} from './musicaBus.js'
+import {cantar,ensayar,aplaudir,GENEROS} from './musicaBus.js'
 import {tr} from './idioma.js'
 const {abs,atan2,cos,exp,floor,hypot,max,min,sin}=Math
 const PASILLO=-.25,CADA=6.5,HERIDOS_MAX=3
@@ -47,9 +47,8 @@ function utileria({T,Batch,scene}){
 }
 
 export function eventosTM(ctx){
- const {T,scene,p,piso,malos,salud,ruidos,say,animo,cobrar}=ctx,{viajeros,viaje}=piso.conductor
+ const {p,piso,malos,salud,ruidos,say,animo,cobrar}=ctx,{viajeros,viaje}=piso.conductor
  let q=null,tipo=null,t=0,artista=null,musica=null,datos=null,ladrones=[],golpe=0,victimas=0,heridos=0,utiles=null,sacudida=0
- const lugar=[0,0]
  const aBordo=()=>!p.seat&&piso.enBus===q
  const sonido=()=>ruidos?.banda?.()??null
 
@@ -146,7 +145,8 @@ export function eventosTM(ctx){
   const rapea=cual==='canta'&&Math.random()<.34
   artista=viajeros.artista(q,{m:floor(Math.random()*6),z:-5.3,gesto:cual==='vende'?POSE.ofrece:rapea?POSE.ofrece:POSE.guitarra,ritmo:rapea?1.5:1})
   if(artista)artista.util=cual==='vende'?'caja':rapea?null:'guitarra'
-  datos={rapea}
+  datos={genero:rapea?'rap':GENEROS[floor(Math.random()*2)],afina:Math.random()<.58}
+  if(cual==='canta')ensayar(sonido(),datos.genero,datos.afina)
  }
  function bajar(){
   if(artista?.vivo)viajeros.despedir(artista)
@@ -156,7 +156,7 @@ export function eventosTM(ctx){
   tipo=cual;t=0
   if(cual==='atraco')return asaltar(nivel,rango,noche)
   if(cual==='canta'){
-   const afina=Math.random()<.58,genero=datos?.rapea?'rap':GENEROS[floor(Math.random()*2)]
+   const {afina,genero}=datos??{afina:true,genero:GENEROS[0]}
    datos={afina,genero,elige:0};musica=cantar(sonido(),genero,afina)
   }else if(cual==='vende')datos={frase:floor(Math.random()*FRASES.vende.length),elige:0}
   else datos={falla:false}
