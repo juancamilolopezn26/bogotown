@@ -151,6 +151,12 @@ function pruebasPuntuales(){
   assert.equal(vida(p,1/30,50,[]),false)
   assert.equal(q.g,undefined)
  }
+ // Para entrar se espera el modelo de quien está cerca, no el de quien apenas se ve.
+ for(const [z,entra] of [[-50,true],[-20,false]]){
+  const {persona,vida,p}=ensayo()
+  persona(0,z).modelo='futuro'
+  assert.equal(vida(p,0,1,[],true),entra,'a '+-z+' m')
+ }
  {
   // Reproducir el ciclo completo de la pasajera, incluida la espera
   // posterior al embarque, y un cruce autorizado por la luz peatonal.

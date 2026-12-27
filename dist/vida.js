@@ -1646,6 +1646,9 @@ export function vida(p,dt,now,vecinas,inicial=false){
   q.cobertura.value=paso(min(q.entrada,(q.alcance-q.d)/8))
   animar(q,dt,now,q.px,q.pz,q.d)
  }
+ // Para entrar bastan los modelos de quienes están cerca, que después ya no podrían aparecer a la vista. Los de más allá llegan
+ // jugando, de a uno, y su gente se asoma desde lejos como siempre.
+ if(inicial&&dist>proteger)solicitud=null
  if(solicitud!==null&&now>Math.max(inicial||dist<0?reloj:reloj+750,prox)){
   if(pendiente===null)cargar(solicitud)
   else anticiparPersona(solicitud)

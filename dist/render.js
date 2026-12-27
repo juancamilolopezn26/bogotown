@@ -349,7 +349,7 @@ export async function setup(){
   const falta=()=>{throw Error('Falta la imagen '+k)}
   let t,traer
   if(apartes.has(k))[t,traer]=abrirAparte(T,renderer,k+'.webp')
-  else t=await insistir(()=>loader.loadAsync(k+(k==='sky'?'.jpg?cumulos':k=='ao'?'.png':k==='asphalt_02'||k==='asphalt_02N'?'.webp?v=2':'.webp'))).catch(falta)
+  else t=await insistir(()=>loader.loadAsync(k+(k==='sky'?'.jpg?cumulos':k==='asphalt_02'||k==='asphalt_02N'?'.webp?v=2':'.webp'))).catch(falta)
   tex[k]=t
   if(!k.endsWith('N')&&k!=='ao'&&k!=='variacion_suelo'&&k!=='granos_asfalto')t.colorSpace=T.SRGBColorSpace
   if(!['ash','oak','arbolado','ao','sky'].includes(k))t.wrapS=t.wrapT=T.RepeatWrapping

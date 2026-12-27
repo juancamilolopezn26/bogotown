@@ -355,8 +355,10 @@ const piso=infraestructura(T,scene,p,soloVista,mats)
 const remota=opciones.get('lugar')
 const inicialInferior=remota==='paso94'||remota==='glorieta'
 // Lo que hay que tener listo para entrar, en metros. Lo de más allá se pide al quitar la pantalla de carga.
-const cercaInicial=telefono?265:530
-ciudad.alcanceInicial=cercaInicial
+// Primero las cuadras de al lado, sin que las otras les quiten red. Con mala conexión se entra con ésas y lo demás llega jugando,
+// detrás de la silueta lejana, como en el celular.
+const cercaInicial=telefono?265:530,cercaMinima=265,PACIENCIA=9000
+ciudad.alcanceInicial=cercaMinima
 // Programas que hacen falta al entrar o al rato de jugar. En celular se piden desde aquí, de a uno, mientras se arman las
 // cuadras: sin enlace en paralelo, pedidos todos al final eran varios segundos de carga sin nada más que hacer.
 async function pedirVariantes(goteo=false){
@@ -383,6 +385,7 @@ fachadas.actualizar({x:p.x,z:p.z,dx:Math.sin(p.a),dz:-Math.cos(p.a)})
 // se juntaban unos 300 MB justo antes de entrar.
 const subir=telefono&&setInterval(()=>precompilar?.adelantar(),12)
 try{await preparandoCiudad}finally{if(subir)clearInterval(subir)}
+if(performance.now()<PACIENCIA)ciudad.alcanceInicial=cercaInicial
 piso.instalar(inicialInferior,inicio?.[4])
 function ofrecerAuto(){
  if(piso.offset>.28)return
@@ -1433,7 +1436,7 @@ async function prepararInicio(){
   calentar?.(3)
   if(personaje&&personas&&autos&&!gente.lista.some(q=>q.cargando&&!q.cuerpo)){
    barra.style.setProperty('--avance',.95)
-   if(ciudad.listo(cercaInicial)&&fachadas.listo()&&!mats.iluminacion?.pendientes?.()&&!precompilar?.pendientes())break
+   if(ciudad.listo(ahora<PACIENCIA?cercaInicial:cercaMinima)&&fachadas.listo()&&!mats.iluminacion?.pendientes?.()&&!precompilar?.pendientes())break
   }
   // Los assets opcionales conservan su reintento normal si falla la red.
   // Si hay una cuadra a medio armar, seguir en cuanto el navegador atienda lo demás. Si sólo falta la red, esperar.
@@ -1443,7 +1446,7 @@ async function prepararInicio(){
  canal.port1.close()
  exigirGraficos()
  ciudad.alcanceInicial=Infinity
- ciudad.soloBajar=ciudad.listo(cercaInicial)
+ ciudad.soloBajar=ciudad.listo(cercaMinima)
  // Los perros no hacen falta para entrar.
  jauria.preparar()
  if(!precompilar?.paralelo&&!soloVista){
