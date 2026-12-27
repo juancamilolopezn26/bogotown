@@ -39,10 +39,10 @@ export const BODEGAS=[
  {x:-8000,z:10120,nombre:'Bodega 7',listo:'Guascas cargadas. Vamos a la otra bodega.'}
 ]
 export const KENNEDY={x:-7727.8,z:11174.4,nombre:'Plaza de mercado de Kennedy'}
-export const BOSA={x:-9538.1,z:13286.7,nombre:'La tienda de doña Edilma'}
+export const BOSA={x:-9537.1,z:13285,nombre:'La tienda de doña Edilma'}
 const efrain=quienRecibe({nombre:'Don Efraín',modelo:0,persona:'hombre12',x:-7725.1,z:11170.1,
  antes:'Arrímelo aquí al andén y vamos bajando la papa.',despues:'¡Gracias! Vaya con cuidado, que las guascas se marchitan.'})
-const edilma=quienRecibe({nombre:'Doña Edilma',modelo:1,persona:'mujer14',x:-9542.1,z:13285.3,
+const edilma=quienRecibe({nombre:'Doña Edilma',modelo:1,persona:'mujer14',x:-9539,z:13280,
  antes:'¿Eso es lo mío? ¡Bájelo, que el ajiaco no da espera!',despues:'Con esto sale ajiaco para toda la cuadra. ¡Dios le pague!'})
 
 // El camión con carga: un texto si se perdió. Bajarse un momento se vale.
