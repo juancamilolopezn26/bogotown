@@ -374,6 +374,15 @@ function invadeSalida(prueba,p){
  return false
 }
 const velocidades=[6.3,8.4,10.1,11.2]
+// Cada carro va a su paso: la vía da la base, el modelo su ritmo (cars.js) y el conductor
+// el resto, de calmado a afanado. El tope es lo que alcanza a frenar quien ve otro carro
+// entrar al cruce a 17 m (ver limite).
+const topeRitmo=13
+function velocidadPropia(q,tipo,orden){
+ const base=velocidades[tipo]??6.3
+ if(q.bus)return min(base+(orden*17%9)*.17,8)
+ return min(topeRitmo,base*(q.ritmo??1)*(.88+(orden*17%9)*.045))
+}
 function colocar(q,p,{s,d,extra}){
  const r={...ruta(s,d,Math.imul(serie+1,0x9e3779b9),q.bus),corredor:q.bus}
  if(r.l-d<(q.bus||q.emergencia?200:56))return false
@@ -399,8 +408,7 @@ function colocar(q,p,{s,d,extra}){
  }
  if(invadeSalida(r,p))return false
  r.tipo=s.tipo;r.orden=++serie
- r.vel=velocidades[s.tipo]+(serie*17%9)*.17
- if(q.bus)r.vel=min(r.vel,8)
+ r.vel=velocidadPropia(q,s.tipo,r.orden)
  r.v=r.vel*.9
  restablecer(q);q.subterraneo=capa;q.nivelRuta=nivelRuta;q.nivel=h;q.inactivo=false
  ubicarAuto(q,x,z,a);q.obj.visible=true;q.reincorporar=false;circulando.set(q,r)
@@ -777,7 +785,7 @@ export function carrilAntes({s,desde},antes,metros,cada){
  return poses
 }
 export function incorporar(q,r,v=0){
- r.orden=++serie;r.v=v;q.nivel=0;q.nivelRuta=0;q.subterraneo=undefined;q.reincorporar=true
+ r.orden=++serie;r.v=v;r.vel=velocidadPropia(q,r.tipo,r.orden);q.nivel=0;q.nivelRuta=0;q.subterraneo=undefined;q.reincorporar=true
  q.enFila=q.recogiendo=q.enParada=false;q.ambarX=undefined;q.hastaRojo=Infinity;q.nx=null
  circulando.set(q,r)
 }

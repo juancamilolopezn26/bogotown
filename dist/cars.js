@@ -242,6 +242,14 @@ const paraderos15=[-91,-197]
 // recorre con un paso primo, así los modelos quedan mezclados y el orden no
 // depende del azar.
 const especiales=new Set(['sprinter','h1'])
+// Cómo anda cada modelo en el tráfico frente a la velocidad de la vía: el taxi va
+// de afán, el camión y las vans con carga se quedan. Sin entrada, a ritmo de vía.
+const ritmoModelo={
+ modely:1.12,mazda3:1.1,cx5:1.07,prado150:1.06,fortuner:1.05,ranger:1.05,swift:1.05,polo:1.04,
+ picanto3:.95,twingo:.92,corsa:.95,spin:.95,kangoo:.91,h1:.92,trafic:.9,sprinter:.89,ducato:.87,n300:.86,nhr:.8
+}
+const ritmoTaxi=1.13
+function ritmoAuto(q){return q.bus||q.real==='ambulancia'?1:q.taxi?ritmoTaxi:ritmoModelo[q.real]??1}
 const baraja=perfilesCarro.flatMap((p,i)=>especiales.has(p[6])?[]:Array(p[7]??1).fill(i))
 const pasoBaraja=[37,41,43,47,53,59,61,67].find(n=>baraja.length%n)
 // Taxis: el Picanto (Ekotaxi) lidera las ventas de la década y el Grand i10
@@ -1597,6 +1605,7 @@ export function createCars(){
   const especial=!taxi&&(real?especiales.has(real):servicio>=0)
   pintura.color.setHex(especial?blancoServicio:C)
   const q={x,z,a,id,taxi,especial,suv,perfilGeometria,dimensiones,obj,pintura,num,rodadura:0,frenada:0,cerca:false,real,grupo}
+  q.ritmo=ritmoAuto(q)
   cantidades[grupo]=(cantidades[grupo]||0)+1
   obj.userData.auto=true
   // La sonda y el mapa de sombras reutilizan esta silueta incluso cuando
@@ -1665,11 +1674,13 @@ export function createCars(){
  for(const [r,metros] of rutas)for(const d of metros){
   // Por cada veinte vehículos en circulación, tres taxis y dos vans.
   // Separar los turnos de los pesos de ventas y de los cupos de parqueo.
+  // El del circuito conserva siempre el mismo conductor.
   const i=traffic.length,j=i%20,taxi=j===0||j===7||j===13
   const servicio=j===4?0:j===16?1:-1
   const color=taxi?0xf8ba00:sorteos>0?(sorteos--,pick(tonos)):tonos[(i*7+(i>>2))%tonos.length]
   const q=add(0,0,0,color,!taxi&&i%2,['WKL','GVR','HBF','SXP','MJE'][i%5]+' '+(108+i*21),taxi,servicio)
   q.r=r;q.t=r>=4?d:d/escalasCircuito[r]
+  q.conductor=.9+(i*7%11)*.02
   traffic.push(q)
  }
  // Los buses no consumen sorteos de color ni turnos de la baraja.
@@ -1743,6 +1754,7 @@ export function revestirAuto(q,clave,color,num,taxi=false,publico=false){
   Object.assign(q,{id,taxi,suv:id===1,especial:false,perfilGeometria:perfil,dimensiones:base.dimensiones,real:clave,grupo:'real:'+clave,
    semiancho:base.ancho/2,semilargo:base.largo/2,centroZ:base.centroZ,contorno:null,cerca:false,hastaDetalle:0,bus:undefined})
   if(ficha)q.bus={servicio:'intermunicipal',ruta:'',puerta:datosPuerta(q)??3,ojo:ficha.ojo}
+  q.ritmo=ritmoAuto(q)
   cantidades[q.grupo]=(cantidades[q.grupo]||0)+1
   for(const [i,g] of [partes.chapa,partes.moldura,partes.luna].entries())q.lejos[i].geometry=g
   q.sombra.scale.set(base.ancho*1.54/2.92,base.largo*1.29/5.93,1);q.sombra.position.z=ficha?base.centroZ:0;q.sombra.updateMatrix()
@@ -1929,6 +1941,12 @@ function velocidadCircuito(r,t){
  if(t>inicio-5&&t<norte+5||t>salida-5&&t<fin+5)return 4.2
  return t>norte&&t<salida?5.15:7.12
 }
+// En las curvas todos doblan igual; en recta cada uno va a su paso.
+function velocidadPropia(q,r,t){
+ const v=velocidadCircuito(r,t)
+ if(q.bus)return Math.min(7.2,v)
+ return v<5?v:v*(q.ritmo??1)*(q.conductor??1)
+}
 let cabeManiobra
 const listasEstacionados=[cars]
 export function enlazarManiobra(fn,patrullas){
@@ -1949,15 +1967,18 @@ function posicionManiobra(q,m,d,out){
 function otroCircuito(q,o){
  return o!==q&&!o.inactivo&&o.obj?.visible!==false&&abs((o.nivel||0)-(q.nivel||0))<2.4
 }
+// Lo que una van o un bus mide de más frente a la caja de 2,29 m de la maniobra.
+const sobraLargo=q=>q.contorno?Math.max(0,q.contorno.largo+abs(q.contorno.centro)-2.24):0
 function espacioManiobra(q,p,{x,z,a}){
  if(p.movilidad?.invade(q,x,z,a))return false
- const nivel=q.nivel||0,u=sin(a),v=cos(a)
+ const nivel=q.nivel||0,u=sin(a),v=cos(a),propio=sobraLargo(q)
  if(!p.seat&&abs((p.nivel||0)-nivel)<2.4&&
   abs((p.x-x)*u-(p.z-z)*v)<2.75&&abs((p.x-x)*v+(p.z-z)*u)<1.28)return false
  for(const lista of listasCircuito)for(const o of lista){
   const dx=o.x-x,dz=o.z-z
-  if(abs(dx)>5.1||abs(dz)>5.1||!otroCircuito(q,o))continue
-  const s=abs(sin(o.a-a)),c=abs(cos(o.a-a)),ancho=.98*(1+c)+2.29*s,largo=2.29*(1+c)+.98*s
+  const extra=propio+sobraLargo(o)
+  if(abs(dx)>5.1+extra||abs(dz)>5.1+extra||!otroCircuito(q,o))continue
+  const s=abs(sin(o.a-a)),c=abs(cos(o.a-a)),ancho=.98*(1+c)+2.29*s,largo=2.29*(1+c)+.98*s+extra
   if(abs(dx*u-dz*v)>=largo||abs(dx*v+dz*u)>=ancho)continue
   const U=sin(o.a),V=cos(o.a)
   if(abs(dx*U-dz*V)<largo&&abs(dx*V+dz*U)<ancho)return false
@@ -2063,7 +2084,7 @@ export function moveTraffic(dt,player,pintar=true){
   const r=q.r,e=escalasCircuito[r],largo=r<4?1:curvas[r-4].largo
   let t=q.t
   if(dt&&!q.reincorporar){
-   const metros=avance(q,player,dt,q.bus?Math.min(7.2,velocidadCircuito(r,t)):velocidadCircuito(r,t)),sig=t+metros/e
+   const metros=avance(q,player,dt,velocidadPropia(q,r,t)),sig=t+metros/e
    if(!q.bus&&!q.enFila&&q.marcha<.42&&sig<largo){
     q.esperaCircuito=(q.esperaCircuito||0)+dt
     if(q.esperaCircuito>=1.45+(q.r%3)*.22){
