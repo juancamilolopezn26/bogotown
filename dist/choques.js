@@ -182,11 +182,14 @@ function impactoUrbano(p,x,z,a,dt,cola=false){
     px:X,pz:Z,desliz:0,altura:min(.34,fuerza*.018),fuerza}
    q.marcha=0;q.hueco=null
   }else{
-   q.reaccion={...rastro,a:Math.atan2(-vx,-vz),lado,fuerza}
+   // Los policías y los matones no salen de vida.js: llevan su propia caída.
+   const golpe={...rastro,a:Math.atan2(-vx,-vz),lado,fuerza}
+   if(q.atropellar)q.atropellar(golpe)
+   else q.reaccion=golpe
   }
-  if(caida&&!parqueada)m.registrarCaida?.(q,ruedas)
+  if(caida&&!parqueada&&!q.atropellar)m.registrarCaida?.(q,ruedas)
   if(!p.golpeUrbano||p.golpeUrbano.parqueada&&!parqueada||p.golpeUrbano.parqueada===parqueada&&p.golpeUrbano.fuerza<fuerza){
-   p.golpeUrbano={tipo:ruedas?q.tipo:'peaton',fuerza,parqueada,caida,x:X,z:Z}
+   p.golpeUrbano={tipo:ruedas?q.tipo:'peaton',fuerza,parqueada,caida,x:X,z:Z,armado:!!q.atropellar}
   }
   resistencia+=min(abs(p.v)*.32,fuerza*(ruedas&&!bici?.16:.08))
   // Reutilizar el canal de sonido y misiones. La velocidad relativa del
@@ -196,6 +199,7 @@ function impactoUrbano(p,x,z,a,dt,cola=false){
  if(m.ligeros)for(const q of m.ligeros)if(abs(q.x-x)<alcance&&abs(q.z-z)<alcance)probarPunto(q,true)
  if(m.monturas)for(const q of m.monturas)if(abs(q.x-x)<alcance&&abs(q.z-z)<alcance)probarPunto(q,true,true)
  if(m.peatones)for(const q of m.peatones)if(abs(q.px-x)<alcance&&abs(q.pz-z)<alcance)probarPunto(q,false)
+ if(m.armados)for(const q of m.armados)if(abs(q.px-x)<alcance&&abs(q.pz-z)<alcance)probarPunto(q,false)
  p.v-=Math.sign(p.v)*min(abs(p.v)*.55,resistencia)
 }
 // El origen del articulado es el fuelle. El eje trasero, a 4,42 m,
