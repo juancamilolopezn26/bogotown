@@ -382,10 +382,10 @@ export function enemigos({T,scene,p,altura,salud,alDisparar,alGolpear,despejado=
     const rx=e.ve?dx:e.rastroX-e.x,rz=e.ve?dz:e.rastroZ-e.z
     if(bordo)bordo.mover(e,dt,d)
     else{perseguir(e,dt,Math.hypot(rx,rz)||1e-3,rx,rz);orientar(e,dt,atan2(rx,-rz))}
-    if(!e.arma.clase)pegar(e,d)
+    if(e.arma.clase===0)pegar(e,d)
     if(e.ve&&d<ALCANCE&&!salud.muerto&&!e.salir&&(e.dispara?.()??true)&&(e.espera-=dt)<=0){
      observar(e)
-     if(e.ve&&!e.arma.clase){if(d<1.45){e.ataque=0;e.pega=false;e.espera=.75+Math.random()*.6}}
+     if(e.ve&&e.arma.clase===0){if(d<1.45){e.ataque=0;e.pega=false;e.espera=.75+Math.random()*.6}}
      else if(e.ve)disparar(e,d,suelo)
     }
    }else e.caida=Math.min(1,e.caida+dt*2)
