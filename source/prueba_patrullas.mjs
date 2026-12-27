@@ -1,3 +1,4 @@
+import {cierre,tocaSolido,esperaPaso} from '../dist/calzadaCerrada.js'
 import {tr} from '../dist/idioma.js'
 import {rutaPolicial} from '../dist/persecucion.js'
 // Ejercicio de colisión y retirada con los vehículos y las geometrías reales.
@@ -9,6 +10,7 @@ import {prueba} from './escena_autos.mjs'
 const leer=f=>readFileSync(new URL('../dist/'+f+'.js',import.meta.url),'utf8')
  .replace(/^import .*$/gm,'').replace(/^export \{.*$/gm,'').replace(/^export /gm,'')
 function cargar(codigo,deps,api){
+ deps={cierre,tocaSolido,esperaPaso,...deps}
  return new Function(...Object.keys(deps),codigo+'\nreturn {'+api+'}')(...Object.values(deps))
 }
 const {basePatrulla,distintivosPatrulla,enlazarManiobra}=prueba(false)

@@ -8,6 +8,7 @@ The [MIT](LICENSE) license covers our own code. Everything on this page keeps th
 | --- | --- | --- |
 | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), partly through Geofabrik and BBBike extracts | Streets, names, parks, shops, boundaries, TransMilenio, El Dorado and Guaymaral | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
 | Unidad Administrativa Especial de Catastro Distrital (UAECD) | Buildings, lots, blocks and address plates | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Instituto Distrital de Recreación y Deporte (IDRD) | Ciclovía: routes, stretches and opening hours. Adapted to the streets of the game | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | IDECA and UAECD | Digital terrain model of Bogotá 2025 | CC BY 4.0 |
 | Secretaría Distrital de Planeación. Made by SIGLA S.A.S. (Contract 1047 of 2024), published by IDECA | Urban orthoimage of Bogotá 2025 and urban perimeter | CC BY 4.0 |
 | Jardín Botánico de Bogotá José Celestino Mutis, SIGAU | Urban trees | Bogotá open data |

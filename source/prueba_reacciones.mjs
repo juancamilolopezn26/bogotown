@@ -1,3 +1,4 @@
+import {cierre,tocaSolido,esperaPaso} from '../dist/calzadaCerrada.js'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {gunzipSync} from 'node:zlib'
@@ -15,7 +16,7 @@ const bytes=gunzipSync(await readFile(new URL('calle/casual-man.bin',dist)))
 const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'')
 
 function escenario(bloqueo=()=>false){
- const scene=new T.Scene(),deps={T,scene,mobile:true,hour:0,altura:()=>1.3,cars:[{sport:true}],bloqueo,personaDe:t=>t}
+ const scene=new T.Scene(),deps={cierre,tocaSolido,esperaPaso,T,scene,mobile:true,hour:0,altura:()=>1.3,cars:[{sport:true}],bloqueo,personaDe:t=>t}
  const copia={...gltf,scene:clone(gltf.scene)}
  copia.scene.traverse(m=>{if(m.isSkinnedMesh)m.geometry=m.geometry.clone()})
  const sim=new Function(...Object.keys(deps),'gltf','clone','mergeGeometries',fuente+`
@@ -130,7 +131,7 @@ test('el aviso invierte la marcha en el andén, respeta obstáculos y caduca',()
 })
 
 const fisica=(await readFile(new URL('choques.js',dist),'utf8')).replace(/^import .*$/gm,'').replace(/^export /gm,'')
-const conducir=new Function('cars','traffic','bloqueo','chocaPilar',fisica+';return conducir')([],[],()=>0,()=>false)
+const conducir=new Function('cars','traffic','bloqueo','chocaPilar','cierre',fisica+';return conducir')([],[],()=>0,()=>false,cierre)
 for(const [caso,v] of [['roce',1.25],['frente',12],['reversa',-6],['pared',17],['desnivel',10]]){
  test('carro contra peatón · '+caso,()=>{
   let retenido=false

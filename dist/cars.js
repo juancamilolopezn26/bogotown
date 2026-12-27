@@ -1,3 +1,4 @@
+import {cierre} from './calzadaCerrada.js'
 import {R} from './nivelGrafico.js'
 import {acabadoBus} from './loteTM.js'
 import {altura} from './relieve.js'
@@ -967,6 +968,16 @@ export function programasAutos(){
  // además las variantes individuales de la pintura y la moldura.
  return [mats.auto,acabado,cristal,farosReales(q),ruedas(q,new T.Vector4())]
 }
+// Una malla mínima por pieza del lote de carros reales (piezasReales): el lote cambia la clave del programa.
+export function mallasAutos(){
+ const q=[...traffic,...cars].find(q=>q.real&&q.lejos)
+ return q?[0,1,2].map(i=>{
+  const material=i?q.lejos[i].material:mats.auto,b=new T.BatchedMesh(1,3,3,materialesLote.get(material)??material)
+  if(!i)b.setColorAt(b.addInstance(b.addGeometry(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(9,3)).setIndex([0,1,2]))),new T.Color())
+  b.receiveShadow=true
+  return b
+ }):[]
+}
 function faros(q){
  const m=new T.MeshBasicMaterial({map:atlasFaro,side:T.DoubleSide,vertexColors:true})
  m.customProgramCacheKey=()=> 'pilotos'
@@ -1229,6 +1240,7 @@ function montarAuto(p){
  pendientesAuto.length=0
  anticiparAutos(traffic,p,true)
  anticiparAutos(cars,p,false)
+ anticiparAutos(invitados,p,true)
  pendientesAuto.sort((a,b)=>a.ordenMontaje-b.ordenMontaje)
  let elegido
  // Durante la carga sólo se piden los que se van a ver de cerca: los demás se dibujan con su malla lejana.
@@ -1473,9 +1485,9 @@ function agrupar(q){
  return agruparSuelo(q,false,grupo)
 }
 function agruparSuelo(q,real,grupo){
- if(!suelo){suelo=instancias(sombra.geometry,sombra.material,traffic.length+cars.length);loteSuelo[0]=suelo}
+ if(!suelo){suelo=instancias(sombra.geometry,sombra.material,traffic.length+cars.length+invitados.length);loteSuelo[0]=suelo}
  const j=suelo.count++,revision=poseLejana(q.obj)
- if(j===suelo.instanceMatrix.count)ampliarLote(loteSuelo,traffic.length+cars.length)
+ if(j===suelo.instanceMatrix.count)ampliarLote(loteSuelo,traffic.length+cars.length+invitados.length)
  if(real){
   const cambioSuelo=posesSuelo[j]!==revision
   if(q.poseLote!==revision||cambioSuelo)transformacion.compose(q.obj.position,q.obj.quaternion,q.obj.scale)
@@ -1509,6 +1521,11 @@ function agruparSuelo(q,real,grupo){
   cambioInstancia(suelo.instanceMatrix,j)
  }
 }
+// Carros que manejan los demás jugadores en línea (multijugador.js). Son carros completos, con su detalle, su sombra y su
+// conductor, pero nadie se puede subir a ellos ni chocarlos: los mueve el otro computador.
+export const invitados=[]
+let crearInvitado=()=>null
+export const autoInvitado=()=>crearInvitado()
 export function mostrarAutos(p,dt){
  radioVista=Math.max(radioFijo,pedidoAutos())
  relojBaliza=(relojBaliza+dt)%.96;baliza.value=destellos[relojBaliza/.12|0]
@@ -1526,6 +1543,7 @@ export function mostrarAutos(p,dt){
  loteReal.cuadro++;manchasUsadas=0
  for(const q of traffic)mostrar(q,p,dt,!q.tomado||q===p.seat)
  for(const q of cars)mostrar(q,p,dt,p.seat===q||!!q.guiado)
+ for(const q of invitados)mostrar(q,p,dt,true)
  for(let i=manchasUsadas;i<manchasBaliza.length;i++)manchasBaliza[i].visible=false
  for(const m of lotes)m.visible=m.count>0
  // Los carros que salieron del lote en este cuadro dejan de dibujarse.
@@ -1700,6 +1718,14 @@ export function createCars(){
   traffic.splice(12,0,...ambulancias)
  }
  moveTraffic(0,{x:900,z:900})
+ invitados.length=0
+ const perfilInvitado=Math.max(0,perfilesCarro.findIndex(p=>p[6]==='logan2'))
+ crearInvitado=()=>{
+  const q=add(0,0,0,0xd8d8d5,0,'BOG 093',false,-1,perfilInvitado)
+  q.salud=100;q.inactivo=true;q.obj.visible=false;q.x=q.z=1e5
+  invitados.push(q)
+  return q
+ }
  const pool=[]
  const colores=[0xe3e0d8,0x62656a,0x333439,0xbec3c6,0x617989,0x773b39,0xa4a6aa,0x26242a,
   0xd6d5ca,0x314252,0xa99d86,0x5b605a,0xd1cfca,0x3b3e4c,0x8f2634,0x194947]
@@ -1926,6 +1952,7 @@ function posicionCircuito(r,t,out){
 // 17 y sus empalmes con la 93 y la 93B, sin copiar la geometría del giro.
 export function circuitoLigero(q,d){
  const r=q.circuito
+ if(cierre.rutas?.[r])return false
  if(d<0||d>(r<4?escalasCircuito[r]:curvas[r-4].largo)-2)return false
  posicionCircuito(r,d/escalasCircuito[r],poseCircuito)
  q.X=poseCircuito.x;q.Z=poseCircuito.z;q.A=poseCircuito.a
@@ -1934,6 +1961,15 @@ export function circuitoLigero(q,d){
  q.maximo=r===0?5.08:r===2?1.92:2.25
  q.lado=bici?(r===0?5.08:1.86):r===0?1.65:1.57
  return true
+}
+// Qué circuitos del núcleo pasan por una calzada cerrada.
+export function circuitosCerrados(dentro){
+ const pose={x:0,z:0,a:0},r=[0,1,2,3,4,5].map(r=>{
+  const largo=r<4?1:curvas[r-4].largo;let n=0
+  for(let i=0;i<=40;i++){posicionCircuito(r,largo*i/40,pose);if(dentro(pose.x,pose.z))n++}
+  return n>8
+ })
+ return r.some(Boolean)?r:null
 }
 function velocidadCircuito(r,t){
  if(r<4)return velocidades[r]
@@ -2067,6 +2103,11 @@ function ejecutarManiobra(q,p,dt,pintar){
 export function moveTraffic(dt,player,pintar=true){
  if(dt)indexarEstacionados(player)
  for(const q of traffic){
+  // Ciclovía por la calzada de este circuito: esos carros esperan guardados y vuelven a salir lejos de la vista.
+  if(cierre.rutas?.[q.r]&&!q.exterior&&!q.inactivo&&q.desplazado!==true&&q!==player.seat){
+   if(q.x<9e4){q.maniobra=null;q.obj.visible=false;q.x=q.z=1e5;q.reincorporar=true}
+   continue
+  }
   if(q.exterior||q.desplazado===true||q.reincorporar||q.inactivo){
    q.maniobra=null;q.esperaCircuito=0
    if(q.exterior||q.desplazado===true||q.inactivo)continue

@@ -83,10 +83,12 @@ export function salud({hud,say,p,alMorir}){
   dañar,
   // Sin argumento llena la vida; con n, suma esos puntos.
   curar(n=100){if(!muerto){vida=Math.min(100,vida+n);pintar()}},
-  // p.impacto es la velocidad del golpe en m/s. Por debajo de 7 m/s (~25 km/h) no duele.
+  // p.impacto es la velocidad del golpe en m/s. No duele por debajo de 7 m/s (~25 km/h) a pie ni de 9 (~32 km/h) en un vehículo,
+  // que recibe casi todo: a 80 km/h quita unos 19 puntos y a 100, unos 26.
   choque(v){
-   if(v<7)return
-   dañar((v-7)*(p.seat?3.2:4.5),tr(p.seat?'Chocaste muy fuerte':'Te diste muy duro'),true)
+   const n=p.seat?(v-9)*1.4:(v-7)*4.5
+   if(!(n>0))return
+   dañar(n,tr(p.seat?'Chocaste muy fuerte':'Te diste muy duro'),true)
   },
   // Para cuando alguien le dispare al jugador (policía, multijugador): la mitad del daño del arma
   disparo(id){

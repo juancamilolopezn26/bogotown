@@ -19,6 +19,18 @@ export function dentro(r,x,z){
  for(let i=0,j=r.length-1;i<r.length;j=i++){const [a,b]=r[i],[c,e]=r[j];if((b>z)!==(e>z)&&x<(c-a)*(z-b)/(e-b)+a)d=!d}
  return d
 }
+// Suma a «celdas» las que pisa un lote, tanteando cada 8 m. Lo que cae en una que ya está no se vuelve a mirar.
+export function tocadas(r,X,Z,celdas){
+ const x1=max(...X),z0=min(...Z),z1=max(...Z)
+ for(let x=min(...X);x<=x1;x+=8){
+  let fila=NaN,id,esta
+  for(let z=z0;z<=z1;z+=8){
+   const j=floor((z+243)/256)
+   if(j!==fila){fila=j;id=celdaDe([x,z]);esta=celdas.has(id)}
+   if(!esta&&dentro(r,x,z)){celdas.add(id);esta=true}
+  }
+ }
+}
 const aLinea=(p,l)=>{let m=Infinity;for(let i=1;i<l.length;i++){const [a,b]=l[i-1],u=l[i][0]-a,v=l[i][1]-b,t=max(0,min(1,((p[0]-a)*u+(p[1]-b)*v)/(u*u+v*v||1)));m=min(m,hypot(p[0]-a-u*t,p[1]-b-v*t))}return m}
 const cerrada=r=>[...r,r[0]]
 const superficie=r=>abs(r.reduce((s,[x,z],i)=>{const [u,v]=r[(i+1)%r.length];return s+x*v-z*u},0))/2
@@ -44,10 +56,11 @@ function bus(s,[x,z,f,c]){
 export function crear(colegios,serie,marca){
 const edificios=colegios.flatMap(c=>c.edificios.map(e=>({...e,p:limpia(e.p),colegio:c.id,ligero:c.ligero,id:serie++})))
 // Cómo se ve cada cara: 2 si mira a una calle a menos de 40 m sin otro edificio en medio, 1 si da al campus y 0 si
-// la tapa un edificio pegado. El detalle fino va sólo en las primeras.
-for(const e of edificios){
+// la tapa un edificio pegado. El detalle fino va sólo en las primeras. Se calcula al dibujar cada edificio: con todos de una
+// vez, abrir este archivo en marcha detenía el juego 180 ms en un celular.
+const verCaras=e=>{
  const c=colegios.find(q=>q.id===e.colegio),otros=edificios.filter(q=>q!==e&&q.colegio===e.colegio),n=e.p.length
- e.caras=e.p.map((a,i)=>{
+ return e.p.map((a,i)=>{
   const l=borde(a,e.p[(i+1)%n]),m=desde(l,l.largo/2,.02),f=desde(l,l.largo/2,1.2);if(otros.some(q=>dentro(q.p,...f)&&q.h>=e.h-1))return 0
   for(const t of c.calles)for(let j=1;j<t.length;j++){
    const [x,z]=t[j-1],u=t[j][0]-x,v=t[j][1]-z,g=max(0,min(1,((m[0]-x)*u+(m[1]-z)*v)/(u*u+v*v||1))),q=[x+u*g,z+v*g],d=len(m,q)
@@ -57,6 +70,7 @@ for(const e of edificios){
   return 1
  })
 }
+for(const e of edificios){let caras;Object.defineProperty(e,'caras',{enumerable:true,get:()=>caras??=verCaras(e)})}
 const quita=new Set(colegios.flatMap(c=>c.quita)),propios=new Set(edificios.map(e=>e.id))
 const sustituye=id=>propios.has(id)
 // Celdas que toca cada lindero.
@@ -65,7 +79,7 @@ for(const {lindero:r,puertas=[]} of colegios){
  // Una portería en el borde de la celda también despeja los árboles de la vecina.
  for(const [x,z] of puertas)for(const u of [-6,6])for(const v of [-6,6])celdasColegios.add(celdaDe([x+u,z+v]))
  const X=r.map(p=>p[0]),Z=r.map(p=>p[1])
- for(let x=min(...X);x<=max(...X);x+=8)for(let z=min(...Z);z<=max(...Z);z+=8){const id=celdaDe([x,z]);if(!celdasColegios.has(id)&&dentro(r,x,z))celdasColegios.add(id)}
+ tocadas(r,X,Z,celdasColegios)
 }
 // Una cancha o un edificio se asoma a la celda vecina, que puede ser de otra página del relieve. En el borde
 // norte del mapa la página de más allá no existe: ahí basta la propia.

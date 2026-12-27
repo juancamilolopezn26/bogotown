@@ -16,10 +16,17 @@ export function secuenciaTemporal(patron=cuatro){
  const limite=Math.cos(16*Math.PI/180)
  let ancho,alto,luz,tiempo,paso=0,existe=false
  function invalidar(){existe=false}
+ // vp guarda la proyección del cuadro anterior: un lente que se abre de a poco se reproyecta bien.
+ // Otro recorte, otra forma de pantalla o un salto de lente sí borran el historial.
+ function mismoLente(m){
+  const a=limpia.elements,b=m.elements,k=b[5]/a[5]
+  if(k===1)return limpia.equals(m)
+  return Math.abs(k-1)<.03&&Math.abs(b[0]/a[0]-k)<1e-6&&a[10]===b[10]&&a[14]===b[14]&&a[8]===b[8]&&a[9]===b[9]
+ }
  function usar(p=cuatro){if(patron!==p){patron=p;paso=0}}
  function preparar(cam,w,h,hora,ms){
   const ok=existe&&w===ancho&&h===alto&&hora===luz&&ms-tiempo<=300&&ms>=tiempo&&
-   limpia.equals(cam.projectionMatrix)&&posicion.distanceToSquared(cam.position)<9&&
+   mismoLente(cam.projectionMatrix)&&posicion.distanceToSquared(cam.position)<9&&
    Math.abs(giro.dot(cam.quaternion))>limite+1e-12
   estado.valido=ok
   // Reproyectar entre cámaras sin desvío evita un arrastre de la imagen

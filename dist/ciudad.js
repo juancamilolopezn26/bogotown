@@ -1624,7 +1624,7 @@ export function sectores(prepararProgramas,cortar,medir,calles){
  let pendientes=false,entorno=null,entornoVial=null,revision=0
  // Con la pantalla de carga puesta sólo se baja y se arma lo que hace falta para entrar. Lo de más allá compite por la red
  // y va adelante en la fila: la regla de abajo pone primero lo que se ve al fondo.
- let alcanceInicial=Infinity,soloBajar=false
+ let alcanceInicial=Infinity,soloBajar=false,alCeder=null
  // Adelantar la descarga a 96 m del sector, antes del cambio a
  // nivel 2 a 88 m. Las celdas ya en caché siguen el mismo camino.
  let locales,cargandoLocales=false,reintento=0,esperarHasta=0
@@ -2036,15 +2036,20 @@ export function sectores(prepararProgramas,cortar,medir,calles){
    return sinAvance>40000||esperado>120000||esperado>30000&&objetivos.some(t=>t.d===0&&tropiezos.get(t.id)>=3)
   }
   actualizar(x,z,true,10,null,destino)
-  while(!listo()){
+  // Lo que se adelanta (alCeder) pregunta a la GPU por su valla, y Chrome sólo renueva esa respuesta en una tarea corriente:
+  // scheduler.yield() pasa por delante de ellas y la dejaba esperando. Un mensaje hace la fila, sin los 4 ms de setTimeout.
+  const canal=alCeder?new MessageChannel():null
+  try{while(!listo()){
    if(perdida())throw Error('No se pudo preparar el sector')
    // Ceder al navegador entre tramos sin añadir una espera de vsync
    // por cada 10 ms de trabajo. Si sólo falta la red, esperar al cuadro.
    if(!tarea)await new Promise(requestAnimationFrame)
+   else if(canal)await new Promise(r=>{canal.port1.onmessage=r;canal.port2.postMessage(0)})
    else if(globalThis.scheduler?.yield)await globalThis.scheduler.yield()
    else await new Promise(r=>setTimeout(r,0))
+   alCeder?.()
    actualizar(x,z,false,10,null,destino)
-  }
+  }}finally{canal?.port1.close()}
  }
  function pintar(ctx,x,z,l){
   function linea(r){ctx.beginPath();for(let p of r)ctx.lineTo(...p)}
@@ -2086,5 +2091,7 @@ export function sectores(prepararProgramas,cortar,medir,calles){
  return {actualizar,centrar,pintar,listo,vecinasHasta,vecinas,activos,get revision(){return revision},
   get armando(){return !!tarea},set alcanceInicial(d){alcanceInicial=d;proximo=0},
   // Lo lejano se va bajando, pero no se arma mientras se prepara el primer cuadro.
-  set soloBajar(si){soloBajar=si}}
+  set soloBajar(si){soloBajar=si},
+  // Lo que se adelanta entre tramo y tramo mientras se prepara una zona.
+  set alCeder(f){alCeder=f}}
 }
