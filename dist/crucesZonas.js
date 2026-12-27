@@ -49,11 +49,16 @@ export function excavacionesAjenasTM(datos,pasos){
   const r=[],cerca=lista=>lista.filter(([a,b,u,v,l])=>max(a,a+u*l)>x-3&&min(a,a+u*l)<x+w/4+3&&max(b,b+v*l)>z-3&&min(b,b+v*l)<z+h/4+3)
   const sin=cerca(fuera),con=cerca(quedan)
   // Casi ninguna celda toca una caja ni una obra retirada: queda igual, sin mirarla punto por punto. Cada tira cabe en su fila.
-  if(!sin.length&&!cajasTM.some(([a,b,c,d])=>x+w/4>a&&x<c&&z+h/4>b&&z<d)&&tiras.every((n,k)=>k%2||n%w+tiras[k+1]<=w))return [id,[x,z,w,h,tiras.slice()]]
+  const cajas=cajasTM.filter(([a,b,c,d])=>x+w/4>a&&x<c&&z+h/4>b&&z<d)
+  if(!sin.length&&!cajas.length&&tiras.every((n,k)=>k%2||n%w+tiras[k+1]<=w))return [id,[x,z,w,h,tiras.slice()]]
   for(let k=0;k<tiras.length;k+=2){
    const f=floor(tiras[k]/w),Z=z+(f+.5)/4;let desde=-1
+   // De la fila sólo importan las cajas y los tramos que la cruzan. Si no hay, la tira queda entera.
+   const caben=(tiras[k]%w+tiras[k+1]<=w?cajas:cajasTM).filter(([,b,,d])=>Z>b&&Z<d),pasa=lista=>lista.filter(([,b,,v,l,w])=>Z>min(b,b+v*l)-w-.7&&Z<max(b,b+v*l)+w+.7)
+   const quita=pasa(sin),deja=pasa(con)
+   if(!caben.length&&!quita.length){if(tiras[k+1]>0)r.push(tiras[k],tiras[k+1]);continue}
    for(let i=tiras[k];i<=tiras[k]+tiras[k+1];i++){
-    const abierto=i<tiras[k]+tiras[k+1]&&!enCaja(x+(i-f*w+.5)/4,Z)&&!(sin.length&&pisa(sin,x+(i-f*w+.5)/4,Z)&&!pisa(con,x+(i-f*w+.5)/4,Z))
+    const X=x+(i-f*w+.5)/4,abierto=i<tiras[k]+tiras[k+1]&&!caben.some(([a,,c])=>X>a&&X<c)&&!(quita.length&&pisa(quita,X,Z)&&!pisa(deja,X,Z))
     if(abierto&&desde<0)desde=i
     if(!abierto&&desde>=0){r.push(desde,i-desde);desde=-1}
    }

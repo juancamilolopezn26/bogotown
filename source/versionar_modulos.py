@@ -1,4 +1,4 @@
-"""Actualiza rutas de módulos y precargas con el hash de su contenido, y escribe en.html, la portada en inglés. --revisar no escribe: sale con 1 si falta."""
+"""Actualiza rutas de módulos y precargas con el hash de su contenido, y escribe version.js y en.html, la portada en inglés. --revisar no escribe: sale con 1 si falta."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -8,6 +8,11 @@ dist=Path(__file__).resolve().parents[1]/'dist'
 p=dist/'index.html'
 html=original=p.read_text()
 html=re.sub(r'<script type="importmap">.*?</script>\n','',html)
+# La versión también va en un módulo, para que graficos.js reconozca una página anterior.
+pv=dist/'version.js'
+version="// Lo escribe source/versionar_modulos.py con la versión de index.html.\nexport const VERSION='"+re.search(r'<html[^>]* data-version="(V[\d.]+)"',html)[1]+"'\n"
+if '--revisar' not in sys.argv:pv.write_text(version)
+elif not pv.exists() or pv.read_text()!=version:sys.exit('sin actualizar: dist/version.js')
 imports={}
 for f in [*sorted(dist.glob('*.js')), dist/'calle/indice.js']:
  if f.name.endswith('.min.js'):continue

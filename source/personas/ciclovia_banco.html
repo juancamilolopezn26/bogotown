@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;background:#9ab}canvas{display:block}</style>
+<!-- Banco de la gente de la ciclovía: actores en fila, quietos en una fase o andando. Lo maneja ciclovia_banco.mjs. -->
+<script type=module>
+import * as T from '../../dist/three.module.min.js'
+import {gente} from '../../dist/cicloviaGente.js'
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(innerWidth,innerHeight);document.body.append(r.domElement)
+r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.0
+const s=new T.Scene(),c=new T.PerspectiveCamera(35,innerWidth/innerHeight,.05,400);s.background=new T.Color(0xa9bdcc)
+const sol=new T.DirectionalLight(0xfff1dc,3.1);s.add(sol,sol.target,new T.HemisphereLight(0xbcd2ea,0x77706a,1.55))
+sol.castShadow=true;sol.shadow.mapSize.set(4096,4096);Object.assign(sol.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:1,far:80});sol.shadow.bias=-.0004
+const piso=new T.Mesh(new T.PlaneGeometry(400,400).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x6b6b6a,roughness:.95}));piso.receiveShadow=true;s.add(piso)
+const P=new URLSearchParams(location.search)
+const t0=performance.now(),g=await gente({T,scene:s,altura:()=>0,suelo:()=>0,telefono:P.has('telefono')});window.carga=performance.now()-t0
+for(const m of g.mallas){if(m.userData.silueta){m.castShadow=true;m.customDepthMaterial=Object.assign(m.userData.silueta.clone(),{depthPacking:T.RGBADepthPacking,colorWrite:true,onBeforeCompile:m.userData.silueta.onBeforeCompile,customProgramCacheKey:()=>m.material.name+'-banco'})}}
+window.sol=(x,y,z,i=3.1,color=0xfff1dc)=>{sol.position.set(x,y,z);sol.intensity=i;sol.color.set(color)};window.sol(6,12,7)
+window.ver=(x,y,z,X,Y,Z,f=35)=>{c.position.set(x,y,z);c.fov=f;c.updateProjectionMatrix();c.lookAt(X,Y,Z)}
+window.g=g;window.actores=[]
+window.poner=l=>{actores.length=0;for(const a of l)actores.push({vivo:true,variante:1,x:0,z:0,a:0,v:0,fase:0,giro:0,gesto:'',...a})}
+window.dibujar=(dt=0,veces=1)=>{for(let i=0;i<veces;i++){for(const a of actores){if(a.pasea){a.x+=Math.sin(a.a)*a.v*dt;a.z-=Math.cos(a.a)*a.v*dt}if(a.avance)a.fase=(a.fase+a.v*dt/a.avance)%1}g.pintar(actores,actores.length,c,dt)}r.render(s,c);return {...r.info.render,mallas:g.mallas.map(m=>[m.name,m.count])}}
+window.listo=true
+</script>

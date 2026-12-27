@@ -1,4 +1,5 @@
 import {franjas} from './franjas.js'
+import {telefono} from './telefono.js'
 // Una consulta a WebGL que espera respuesta del proceso de la GPU (isReady,
 // estado del enlace, uniforms) dura lo que ese proceso tarde en vaciar su
 // cola: 0,1 ms en reposo, 20 a 50 ms medidos si está creando pipelines de
@@ -32,13 +33,37 @@ export function turnoGPU(renderer){
  return turno
 }
 
+// Sin enlace en paralelo (los Android) el proceso de la GPU compila de a un programa, de 30 a 300 ms cada uno, y todo lo que
+// llega después espera detrás. Pedir los siguientes sólo cuando ya casi acabó con los anteriores: mientras tanto el hilo sigue
+// armando cuadras y sus subidas no se quedan haciendo fila. Dos por delante, para que nunca se quede sin trabajo.
+const filas=new WeakMap()
+export function filaGPU(renderer){
+ let fila=filas.get(renderer)
+ if(fila)return fila
+ const gl=renderer.getContext?.(),vallas=[]
+ fila=gl?.fenceSync?{
+  cabe(){
+   // Un contexto perdido nunca señala: a los tres segundos se da por hecha.
+   while(vallas.length&&(gl.getSyncParameter(vallas[0].v,gl.SYNC_STATUS)===gl.SIGNALED||performance.now()-vallas[0].t>3000))gl.deleteSync(vallas.shift().v)
+   return vallas.length<2
+  },
+  anotar(){
+   if(gl.isContextLost?.())return
+   vallas.push({v:gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0),t:performance.now()});gl.flush()
+  }
+ }:{cabe:()=>true,anotar(){}}
+ if(gl?.fenceSync)renderer.domElement?.addEventListener?.('webglcontextrestored',()=>{vallas.length=0})
+ filas.set(renderer,fila)
+ return fila
+}
+
 // La primera vista de una fachada requiere enlazar el programa, consultar
 // sus atributos y cargar las imágenes. Repartir las tres fases fuera de draw.
 // El dibujo nunca depende de la cola y puede adelantarse a cualquier tarea.
 export function prepararProgramas(T,scene,camera,renderer){
  if(!renderer.compile)return
  const paralelo=!!renderer.extensions?.has('KHR_parallel_shader_compile')
- const gpu=turnoGPU(renderer)
+ const gpu=turnoGPU(renderer),fila=telefono&&!paralelo?filaGPU(renderer):null
  const vistos=new WeakSet(),instancias=new WeakSet(),espejos=[],otros=[]
  const imagenes=new Set(),enlace=new Set(),consultados=new WeakSet()
  const mapas=['map','normalMap','emissiveMap','alphaMap','roughnessMap','metalnessMap','aoMap','bumpMap']
@@ -201,7 +226,7 @@ export function prepararProgramas(T,scene,camera,renderer){
    grandes.avanzar()
    const hasta=performance.now()+ms
    if(enlace.size)completar()
-   if(performance.now()<hasta)compilar()
+   if(performance.now()<hasta&&(espejos.length||otros.length)&&(!fila||fila.cabe())){compilar();fila?.anotar()}
    if(performance.now()<hasta)prepararImagen()
   }catch(e){
    activo=false
@@ -227,7 +252,7 @@ export function prepararProgramas(T,scene,camera,renderer){
   const hasta=performance.now()+4
   while(registrar.pendientes()){
    procesar()
-   if(performance.now()>=hasta||!espejos.length&&!otros.length&&!imagenes.size&&!grandes.pendientes)break
+   if(performance.now()>=hasta||(!espejos.length&&!otros.length||fila&&!fila.cabe())&&!imagenes.size&&!grandes.pendientes)break
   }
  }
  function alta({child}){registrar(child)}
@@ -275,7 +300,8 @@ export function anticiparInicio(T,scene,camera,renderer,grupos,espera=null){
 // Variantes observadas al aparecer la primera placa, la sombra de contacto
 // o un peatón con y sin transparencia en el cristal. Solo enlazar programas:
 // la geometría de prueba y el mapa sin imagen nunca se envían a la GPU.
-export function anticiparVariantes(T,scene,camera,renderer,vidrio,entorno=[],figuras=[],marcados=false){
+// goteo: sin enlace en paralelo, pedir los programas de a uno con terminar.paso() (filaGPU) en vez de todos juntos.
+export function anticiparVariantes(T,scene,camera,renderer,vidrio,entorno=[],figuras=[],marcados=false,fachada=vidrio,mallas=[],goteo=false){
  if(!renderer.compile)return
  const geo=new T.BufferGeometry(),map=new T.Texture(),lote=new T.Group()
  // Anticipar los programas de señalización, las placas sin mapa y
@@ -295,6 +321,7 @@ export function anticiparVariantes(T,scene,camera,renderer,vidrio,entorno=[],fig
  lote.add(new T.Mesh(geo,new T.MeshStandardMaterial({map,vertexColors:true})))
  for(const m of entorno)if(m?.isMaterial)lote.add(new T.Mesh(geo,m))
  for(const m of figuras)lote.add(new T.SkinnedMesh(geo,m))
+ for(const o of mallas)lote.add(o)
  const profundidad={depthPacking:T.RGBADepthPacking,side:T.BackSide}
  // El pase de sombras usa luces de la ciudad sin la niebla del color.
  // Three incluye ambas opciones en la clave del programa.
@@ -323,10 +350,11 @@ export function anticiparVariantes(T,scene,camera,renderer,vidrio,entorno=[],fig
   new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,map,alphaTest:.45,toneMapped:false})))
  if(vidrio?.isMaterial){
   lote.add(new T.Mesh(geo,vidrio))
-  const ventana=vidrio.clone()
+  // Puertas y vitrinas de los edificios: el vidrio de fachada, que compila otro reflejo que el de los carros (optica.js).
+  const ventana=fachada.clone()
   ventana.side=T.FrontSide;ventana.transparent=true
-  ventana.customProgramCacheKey=vidrio.customProgramCacheKey
-  ventana.onBeforeCompile=vidrio.onBeforeCompile
+  ventana.customProgramCacheKey=fachada.customProgramCacheKey
+  ventana.onBeforeCompile=fachada.onBeforeCompile
   const vitrina=ventana.clone()
   vitrina.combine=T.MultiplyOperation
   vitrina.customProgramCacheKey=ventana.customProgramCacheKey
@@ -368,14 +396,22 @@ export function anticiparVariantes(T,scene,camera,renderer,vidrio,entorno=[],fig
   const c=o.clone(),n=c.material=copiar(m)
   n.defines={...m.defines,ACTOR:1};lote.add(c)
  }
- const pendientes=new Set()
- anticiparInicio(T,new T.Scene(),camera,renderer,[actores],pendientes)
- anticiparInicio(T,scene,camera,renderer,[lote],pendientes)
- anticiparInicio(T,espejo,camera,renderer,[copias],pendientes)
- anticiparInicio(T,sombras,camera,renderer,[siluetas],pendientes)
+ const pendientes=new Set(),tandas=[[new T.Scene(),actores],[scene,lote],[espejo,copias],[sombras,siluetas]]
  // Consumir los resultados al final de la carga, después de dar tiempo al
  // compilador paralelo mientras se construye la ciudad.
- return ()=>{for(const prog of pendientes)if(prog.program)prog.getUniforms()}
+ const completar=()=>{for(const prog of pendientes)if(prog.program)prog.getUniforms()}
+ if(!goteo){
+  for(const [sala,grupo] of tandas)anticiparInicio(T,sala,camera,renderer,[grupo],pendientes)
+  return completar
+ }
+ const cola=tandas.flatMap(([sala,grupo])=>grupo.children.map(o=>[sala,o])),fila=filaGPU(renderer)
+ const pedir=()=>{const [sala,o]=cola.shift();anticiparInicio(T,sala,camera,renderer,[o],pendientes)}
+ const terminar=()=>{while(cola.length)pedir();completar()}
+ terminar.paso=()=>{
+  if(!cola.length||!fila.cabe())return
+  pedir();fila.anotar()
+ }
+ return terminar
 }
 
 // Three enlaza cada programa nuevo en paralelo, pero consulta sus uniforms en

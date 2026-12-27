@@ -27,6 +27,8 @@ globalThis.document={createElement:()=>new Elemento(),head:new Elemento(),body:n
 globalThis.location={search:'?sala=grupo%22%3E%3Cprueba%3E'}
 globalThis.localStorage={getItem:k=>opciones.get(k),setItem:(k,v)=>opciones.set(k,v)}
 globalThis.requestAnimationFrame=f=>f()
+// Las figuras de los demás jugadores se revisan en prueba_multijugador.mjs.
+globalThis.fetch=()=>new Promise(()=>{})
 globalThis.addEventListener=()=>{}
 const programar=globalThis.setTimeout
 globalThis.setTimeout=(f,ms,...a)=>programar(f,ms,...a).unref()
@@ -40,17 +42,23 @@ try{
  await writeFile(join(tmp,'package.json'),'{"type":"module"}')
  await writeFile(join(tmp,'vida.js'),'export function bytes(){throw Error("No se deben cargar avatares en esta prueba")}')
  // El minimapa de la sala no necesita cargar modelos 3D.
- await writeFile(join(tmp,'protagonista.js'),"export const protagonista=()=>({actualizar(){}}),PERSONA='hombre20'")
+ await writeFile(join(tmp,'protagonista.js'),"export const protagonista=()=>({actualizar(){},montar:(dt,q,v)=>q.sentada=true,raiz:{visible:true,rotation:{},traverse(){}}}),PERSONA='hombre20'")
  await copyFile(new URL('impactos.js',raiz),join(tmp,'impactos.js'))
- for(const f of ['leyendas.js','telefono.js'])await copyFile(new URL(f,raiz),join(tmp,f))
+ for(const f of ['leyendas.js','telefono.js','jinete.js','cicloviaPoses.js'])await copyFile(new URL(f,raiz),join(tmp,f))
  // multijugador toma de enemigos.js la persona de cada jugador y la caída.
  await writeFile(join(tmp,'control.js'),'export const blocked=()=>false')
- await writeFile(join(tmp,'cars.js'),'export const traffic=[],cars=[]')
+ await writeFile(join(tmp,'cars.js'),`export const traffic=[],cars=[],invitados=[],vestidos=[]
+export const autoInvitado=()=>{const q={obj:{visible:false,userData:{}},x:0,z:0,a:0};invitados.push(q);return q}
+export const revestirAuto=(q,real,color,num,taxi)=>{if(real==='nohay')return false;Object.assign(q,{real,color,num,taxi});vestidos.push(real);return true}
+export const ubicarAuto=(q,x,z,a)=>Object.assign(q,{x,z,a})`)
+ await writeFile(join(tmp,'rides.js'),`export const motos=[],monturaAjena=id=>{const q={id,obj:{visible:false,userData:{ride:true,rider:{visible:true}}},tomado:true};motos.push(q);return q},quitarMonturaAjena=q=>motos.splice(motos.indexOf(q),1),pose=()=>{}`)
+ await writeFile(join(tmp,'telefono.js'),'export const telefono=false')
+ await writeFile(join(tmp,'BufferGeometryUtils.js'),'export const mergeGeometries=l=>l[0]')
  // personajes.js pone a cada uno sobre el andén o la calzada (sueloDePie) y lo
  // orienta a la calle: sin calles ni sedes cargadas queda sobre el terreno.
- await writeFile(join(tmp,'espacio.js'),'export const calleCercana=()=>[Infinity],ubicarAuto=(c,x,z,a)=>Object.assign(c,{x,z,a})')
+ await writeFile(join(tmp,'espacio.js'),'export const calleCercana=()=>[Infinity],enSala=[],tocaAuto=()=>false,ubicarAuto=(c,x,z,a)=>Object.assign(c,{x,z,a})')
  await writeFile(join(tmp,'sedes.js'),'export const apoyoAndino=()=>0,apoyoRosa=()=>0,apoyoUnilago=()=>0,apoyoNoroccidente=()=>0,apoyoSantaAna=()=>0')
- for(const n of ['idioma','salto','cartografia','arsenal','personajes','misiones','salud','multijugador','enemigos']){
+ for(const n of ['idioma','salto','cartografia','arsenal','personajes','misiones','salud','multijugador','enemigos','figurasSala']){
   await copyFile(new URL(n+'.js',raiz),join(tmp,n+'.js'))
  }
  const [{arsenal},{personajes},{misiones},{salud},{multijugador}]=await Promise.all(
@@ -66,16 +74,16 @@ try{
  panel.querySelector('.nombre').value='QA'
  panel.querySelector('.sala').value='Sala de prueba'
  panel.querySelector('.entrar').onclick()
- assert.ok(socket.url.endsWith('/sala/saladeprueba'))
+ assert.ok(socket.url.endsWith('/plaza/saladeprueba'))
  socket.onmessage({data:JSON.stringify({t:'hola',id:'qa',jugadores:[]})})
  assert.ok(red.activo)
  // Quien entra se presenta y dice dónde está, sin esperar al siguiente cuadro.
- assert.deepEqual(socket.enviados.map(m=>m.t),['entrar','pos'])
- red.actualizar(.2)
- assert.equal(socket.ultimo.t,'pos')
+ assert.deepEqual(socket.enviados.map(m=>m.t),['entrar','f','p'])
+ p.x=.5;red.actualizar(.2)
+ assert.equal(socket.ultimo.t,'p');assert.equal(socket.ultimo.d.length,11);p.x=0
  // Comprobar una flecha cercana y una marca en el borde con la sala real
  // y el transporte simulado. El canvas es el mismo que gira bajo la flecha local.
- for(const x of [10,100])socket.onmessage({data:JSON.stringify({t:'pos',de:String(x),x,z:0,n:0,v:0,a:Math.PI/2})})
+ socket.onmessage({data:JSON.stringify({t:'l',j:[10,100].map(x=>[String(x),x,0,0,.19,Math.PI/2,0,0,0,0,0,0])})})
  const traslados=[],giros=[]
  const mapa={save(){},restore(){},setTransform(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},
   fill(){},stroke(){},arc(){},translate:(x,z)=>traslados.push([x,z]),rotate:a=>giros.push(a)}
@@ -101,7 +109,7 @@ try{
  assert.ok(!red.activo)
  // Entrar a una sala con alguien en el mismo punto: el recién llegado queda a la
  // vista, a unos pasos. El que ya estaba no se mueve cuando llega otro.
- const mensaje=m=>socket.onmessage({data:JSON.stringify(m)}),en=(de,x,z)=>mensaje({t:'pos',de,x,z,n:0,v:0,a:0})
+ const mensaje=m=>socket.onmessage({data:JSON.stringify(m)}),en=(de,x,z,s=0)=>mensaje({t:'l',j:[[de,x,z,0,.19,0,0,s,0,0,0,0]]})
  Object.assign(p,{x:0,z:0,a:0,v:3})
  panel.querySelector('.entrar').onclick()
  mensaje({t:'hola',id:'yo',jugadores:[{id:'ana',nombre:'Ana'}]})
@@ -109,19 +117,31 @@ try{
  assert.ok(Math.abs(Math.hypot(p.x,p.z)-3)<.01)
  const [x0,z0]=[p.x,p.z]
  en('ana',x0,z0);assert.deepEqual([p.x,p.z],[x0,z0])
- // Al que llega se le contesta de una vez con la posición propia.
- socket.enviados.length=0
  mensaje({t:'entrar',de:'beto',nombre:'Beto'})
- assert.equal(socket.ultimo.t,'pos')
  en('beto',x0,z0);assert.deepEqual([p.x,p.z],[x0,z0])
+ // El que se sube a un carro sale en ESE carro, a la vista, y al bajarse el carro queda libre para otro. Antes se copiaba
+ // uno cualquiera de la calle y, si estaba lejos, la copia salía invisible.
+ const autos=await import(join(tmp,'cars.js')),{motos}=await import(join(tmp,'rides.js'))
+ mensaje({t:'f',de:'ana',ve:'c/h1/b01005/KRY 416/0',b:3});en('ana',x0+4,z0,1);red.actualizar(.02)
+ assert.equal(autos.invitados.length,1)
+ const suyo=autos.invitados[0]
+ assert.deepEqual([suyo.real,suyo.color,suyo.num,suyo.obj.visible],['h1',0xb01005,'KRY 416',true])
+ mensaje({t:'f',de:'ana',ve:'m/4',b:3});red.actualizar(.02);assert.ok(!suyo.obj.visible&&motos[0].id===4&&motos[0].obj.visible)
+  // En la moto va su personaje, no el piloto simple.
+  for(let i=0;i<20;i++)red.actualizar(.02);assert.ok(motos[0].sentada&&!motos[0].obj.userData.rider.visible)
+ mensaje({t:'f',de:'beto',ve:'c/nohay/ffffff/<b>/1',b:0});en('beto',x0+8,z0,1);red.actualizar(.02)
+ assert.equal(autos.invitados.length,1);assert.deepEqual([suyo.real,suyo.num,suyo.obj.visible],['logan2','BOG 093',true])
+ mensaje({t:'f',de:'ana',ve:'',b:3});en('ana',x0,z0);en('beto',x0,z0);red.actualizar(.02);assert.ok(!motos.length&&!suyo.obj.visible)
  // Con el juego detenido (pestaña oculta o pausa) la posición sigue saliendo, quieta.
  socket.enviados.length=0
  await new Promise(r=>programar(r,2300))
- assert.ok(socket.enviados.length&&socket.enviados.every(m=>m.t==='pos'&&m.v===0))
+ assert.ok(socket.enviados.length&&socket.enviados.every(m=>m.t==='p'&&m.d[5]===0))
  panel.querySelector('.salir').onclick()
  vida.choque(12);assert.ok(vida.vida<100)
  for(let n=0;n<30;n++)vida.actualizar(1)
  assert.equal(vida.vida,100)
+ // En un vehículo un choque no acaba con uno: a 32 km/h no duele y a 100 quita cerca de la cuarta parte.
+ p.seat={};vida.choque(8.9);assert.equal(vida.vida,100);vida.choque(27.8);assert.ok(vida.vida>70&&vida.vida<78);p.seat=null;vida.curar()
  for(const q of gente.lista)q.cargando=true
  const aceptar=q=>{
   Object.assign(p,{seat:null,x:q.x,z:q.z})

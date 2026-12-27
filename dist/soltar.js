@@ -6,9 +6,17 @@
 export function soltarLienzo(t){
  const fuente=t?.source,c=fuente?.data
  if(!c||!(globalThis.HTMLCanvasElement&&c instanceof HTMLCanvasElement||globalThis.OffscreenCanvas&&c instanceof OffscreenCanvas))return
- const hilo=new WeakRef(c),medidas={width:c.width,height:c.height}
+ const hilo=new WeakRef(c),medidas={width:c.width,height:c.height,soltada:true}
  Object.defineProperty(fuente,'data',{configurable:true,enumerable:true,get:()=>hilo.deref()??medidas,
   set(v){Object.defineProperty(fuente,'data',{configurable:true,enumerable:true,writable:true,value:v})}})
+}
+// Una imagen que nadie vuelve a subir (ladrillo, asfalto, la lámina de una persona), al terminar de subirla. Quedan sus medidas; quien
+// la necesite otra vez la abre de nuevo (`lamina`, en modelosPersonas.js).
+export function soltarImagen(t){
+ const c=t?.source?.data
+ if(!c||!(globalThis.HTMLImageElement&&c instanceof HTMLImageElement||globalThis.ImageBitmap&&c instanceof ImageBitmap))return
+ t.source.data={width:c.width,height:c.height,soltada:true}
+ c.close?.()
 }
 export function soltarLienzos(T){
  // Three llama a onUpdate al terminar de subir. Sumarse sin quitarle el lugar a quien ya lo use.

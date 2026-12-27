@@ -17,17 +17,20 @@ import {anticipoTransito,transito,limpiarTransito,zonaExterior,rutaLigera,muestr
 import {repartirSubidas} from './subidas.js'
 import {telefono} from './telefono.js'
 import {insistir} from './turnos.js'
-import {prepararProgramas,anticiparInicio,anticiparVariantes,puertaProgramas} from './prepararProgramas.js'
+import {prepararProgramas,anticiparInicio,anticiparVariantes,puertaProgramas,filaGPU} from './prepararProgramas.js'
+import {reflejar} from './metal.js'
 import {interiorMapa,enMapa} from './cobertura.js'
 import {sectores} from './ciudad.js'
+import {preparar as prepararMuros} from './edificios.js'
 import {calles} from './calles.js'
 import {parqueados} from './parqueados.js'
 import {crearParqueaderos} from './parqueaderos.js'
-import {calleCercana,estacionar,cabeAuto,patrullas,ejeCercano} from './espacio.js'
+import {tocaVehiculo,calleCercana,estacionar,cabeAuto,patrullas,ejeCercano} from './espacio.js'
 import {aparicion,zonaAlAzar,puntoEn} from './aparicion.js'
 import {altura,cargarRelieve,cargarPagina,pendiente,asentar} from './relieve.js'
 import {cerros} from './cerros.js'
-import {suavizado,hour,horaLocal,cambiarAngular,lenteReferencia,lighting} from './render.js'
+import {suavizado,hour,horaLocal,cambiarAngular,lenteReferencia,enfocar,lenteActual,lighting} from './render.js'
+import {cine,lentePara,acercarLente,toma,rezago,brazo} from './lente.js'
 import {actualizarTramos,materialTela} from './tramos.js'
 import {anticiparExcavacion} from './desniveles.js'
 import {primero,entradaCilindro,libre as tramoLibre} from './impactos.js'
@@ -40,17 +43,18 @@ import {mapa} from './mapa.js'
 import {ejesMini,nombresMini} from './cartografia.js'
 import {nombreTroncal,pintarTroncal} from './viasTroncal.js'
 import {iniciar,montarThree} from './chico.js'
-import {T,mats,Batch,scene,camera,renderer,setup,iniciarEncuadre,iniciarReflejos,adelantarRecortes,anticiparActores,draw,adjust,fijarResolucion,ahorrarPixeles,$,V,PI,mobile,clamp} from './render.js'
+import {T,mats,Batch,scene,camera,renderer,setup,iniciarEncuadre,iniciarReflejos,adelantarRecortes,anticiparActores,texturasListas,draw,adjust,fijarResolucion,ahorrarPixeles,$,V,PI,mobile,clamp} from './render.js'
 import {build} from './barrio.js'
 import {arborizacion} from './arborizacion.js'
-import {createCars,programasAutos,ubicarAuto,cars,traffic,moveTraffic,mostrarAutos,autosPorVer,enlazarManiobra,circuitoLigero} from './cars.js'
+import {circuitosCerrados,createCars,programasAutos,mallasAutos,ubicarAuto,cars,traffic,moveTraffic,mostrarAutos,autosPorVer,enlazarManiobra,circuitoLigero} from './cars.js'
+import {crearCiclovia} from './ciclovia.js'
 import {calidadInicial,limiteAhorro,quiereReconstruccion} from './escala.js'
 import {modeloPersona,realistas} from './modelosPersonas.js'
 import {PERSONA} from './protagonista.js'
 import {prepararAutos,enlazarSubidas,apurarAutos} from './autosReales.js'
 import {crearMovilidad} from './movilidad.js'
 import {senales} from './semaforos.js'
-import {createRides,updateRides,pilotos,pose as posePiloto} from './rides.js'
+import {createRides,updateRides,pilotos,pintarPilotos,pose as posePiloto} from './rides.js'
 import {actor as p,vehiculoAccion,ocupado,step,reset,blocked,enter} from './control.js'
 import {misiones} from './misiones.js'
 import {trabajos} from './trabajos.js'
@@ -94,6 +98,16 @@ uso.etapa('abriendo la ciudad')
 const [data,roads,ids]=await Promise.all([...['barrio.json','vias.json','ciudad/nucleo.json'].map(f=>insistir(()=>fetch(f).then(r=>r.json()))),setup(),cargarRelieve()])
 $('#status').textContent=tr('Preparando la cuadra…');uso.etapa('armando la cuadra')
 await new Promise(r=>requestAnimationFrame(r))
+// Sin enlace en paralelo cada programa ocupa al proceso de la GPU de 30 a 300 ms. Armar el núcleo no le deja el hilo a nadie por
+// más de un segundo: pedir antes los materiales que lleva toda cuadra, para que se compilen en ese rato.
+const deUnoEnUno=telefono&&!renderer.extensions.has('KHR_parallel_shader_compile')
+if(deUnoEnUno)try{
+ prepararMuros()
+ const grupo=new T.Group(),geo=new T.BufferGeometry()
+ for(const k of ['urbano','glass','paving','road','solid','steel','pavers','cement'])grupo.add(new T.Mesh(geo,mats[k]))
+ anticiparInicio(T,scene,camera,renderer,[grupo],new Set())
+ filaGPU(renderer).anotar()
+}catch(e){console.warn('No se pudieron adelantar los materiales.',e)}
 data[0]=data[0].filter(([id])=>ids.includes(id))
 const anteriores=new Set(scene.children)
 scene.userData.saltos=superficiesSalto()
@@ -327,7 +341,7 @@ if(realistas.length)modeloInicial?.then(modelo=>{
   o.material=tela
   grupo.add(o)
  }
- if(precompilar?.paralelo)precompilar(grupo)
+ if(precompilar?.paralelo||deUnoEnUno)precompilar?.(grupo)
  else pielInicial=grupo
 })
 // El núcleo ya tiene sus cotas. Adelantar las cajas de las cuadras móviles.
@@ -343,6 +357,25 @@ const inicialInferior=remota==='paso94'||remota==='glorieta'
 // Lo que hay que tener listo para entrar, en metros. Lo de más allá se pide al quitar la pantalla de carga.
 const cercaInicial=telefono?265:530
 ciudad.alcanceInicial=cercaInicial
+// Programas que hacen falta al entrar o al rato de jugar. En celular se piden desde aquí, de a uno, mientras se arman las
+// cuadras: sin enlace en paralelo, pedidos todos al final eran varios segundos de carga sin nada más que hacer.
+async function pedirVariantes(goteo=false){
+ const autos=programasAutos(),marcados=anticiparActores(autos)
+ const calles=[...autos,materialTela(),...piso.anticipar,...anticiparExcavacion(mats,T)]
+ if(Math.hypot(p.x,p.z+115)<760)calles.push(...recorte94.anticipar)
+ const figuras=[]
+ if(Math.hypot(p.x-1750,p.z-8600)<1200){
+  const {anticipoEstatua}=await import('./centroVida.js')
+  figuras.push(anticipoEstatua(T))
+ }
+ return anticiparVariantes(T,scene,camera,renderer,mats.windows,calles,figuras,marcados,reflejar(mats.windows.clone(),mats.sonda),goteo?mallasAutos():[],goteo)
+}
+const sinVariantes=e=>console.warn('No se pudo adelantar el enlace de materiales.',e)
+let variantes=null
+if(deUnoEnUno&&precompilar&&!soloVista){
+ pedirVariantes(true).then(v=>{variantes=v},sinVariantes)
+ ciudad.alCeder=()=>variantes?.paso()
+}
 const preparandoCiudad=Promise.all([ciudad.centrar(p.x,p.z),piso.preparar(p.x,p.z)])
 const fachadas=iniciar({hayCelda:(i,j)=>i===-1&&j===-2,montar:montarThree(T,scene,mats.env,altura,mats.sonda,mats.ash),alCambiar:()=>{renderer.shadowMap.needsUpdate=true}})
 fachadas.actualizar({x:p.x,z:p.z,dx:Math.sin(p.a),dz:-Math.cos(p.a)})
@@ -496,6 +529,7 @@ function accesible(e){
  return true
 }
 function alarma(x,z){
+ ciclo.susto(x,z)
  let oido=alarmaPeatones(x,z)
  if(ambulantes.alarmar(x,z))oido=true
  if(piso.terminal.alarma(x,z,altura(p.x,p.z)+piso.offset))oido=true
@@ -528,6 +562,18 @@ const coches=bebes()
 const ambulantes=vendedores({T,scene,altura})
 const jauria=perros()
 const deporte=deportistas()
+// Domingos y festivos de 7 a 2, hora de Bogotá (ciclovia.js). ?ciclovia=1 la abre siempre y ?ciclovia=0 la quita.
+const claveCiclovia='bogotown.ciclovia'
+let modoCiclovia='real'
+try{const v=localStorage.getItem(claveCiclovia);if(v==='siempre'||v==='no')modoCiclovia=v}catch{}
+if(opciones.has('ciclovia'))modoCiclovia=opciones.get('ciclovia')==='0'?'no':'siempre'
+const ciclo=crearCiclovia({T,scene,camera,altura,telefono,circuitos:circuitosCerrados,modo:modoCiclovia,
+ armado:()=>jugador.estado.arma>0||ley.estrellas>0,motores:l=>red.motores(l),cargando:()=>!cargaInicial.hidden,alCambiar:abierta=>{
+ if(modoCiclovia!=='real')return
+ const avisar=()=>cargaInicial.hidden?say(abierta?tr('Hoy hay ciclovía hasta las 2 de la tarde'):tr('Se acabó la ciclovía por hoy')):setTimeout(avisar,900)
+ avisar()
+}})
+ciclo.preparar()
 const ruidos=sonidos({mobile,piso,distanciaCalle:(x,z)=>calleCercana(x,z)[0],contexto:()=>puedeSonar()?ac:null,oyente:()=>({x:p.x,z:p.z,a:p.a+(p.aim||0)})})
 // Nada suena antes del primer toque: se baja al entrar, no mientras se espera.
 let silenciado=probar
@@ -688,7 +734,7 @@ mostrarFiltro()
 const marcha=ritmo(paso=>{suavizado.parte(paso.vista);if(sereno.value[2]){sereno.value[0]=paso.exacto;sereno.value[1]=paso.exacto*1.8}})
 // Opciones del menú: siempre hay una marcada y una línea que dice qué hace. Las que no traen nota no aplican aquí.
 function selector(nombre,valor,notas,elegir){
- const radios=[...document.querySelectorAll(`#graficos [name=${nombre}]`)],nota=radios[0].closest('fieldset').querySelector('small')
+ const radios=[...document.querySelectorAll(`.opciones [name=${nombre}]`)],nota=radios[0].closest('fieldset').querySelector('small')
  nota.textContent=notas[valor]
  for(const r of radios){
   if(!(r.value in notas))r.parentNode.remove()
@@ -741,6 +787,12 @@ selector('ahorro',modoAhorro==='auto'&&!navigator.getBattery?'no':modoAhorro,{..
  modoAhorro=v
  try{localStorage.setItem(claveAhorro,v)}catch{}
  aplicarAhorro(false)
+})
+selector('ciclovia',modoCiclovia,{real:tr('Domingos y festivos, de 7 a. m. a 2 p. m., como en Bogotá.'),siempre:tr('Abierta todos los días, a cualquier hora.'),
+ no:tr('Sin ciclovía: todas las calles con carros.')},v=>{
+ modoCiclovia=v
+ try{localStorage.setItem(claveCiclovia,v)}catch{}
+ ciclo.modo(v)
 })
 navigator.getBattery?.().then(b=>{
  const leer=()=>{conBateria=!b.charging;aplicarAhorro()}
@@ -1074,6 +1126,7 @@ function mini(){
 // un cambio de superficie (andén, pasarela, losa) no suba la vista de golpe.
 let ojoNivel=null
 function cam(dt){
+ enfocar(acercarLente(lenteActual(),lentePara({sentado:!!p.seat,cabina:hood,vuela:!!p.seat?.avion,tercera:jugador.cam3,interior:(piso.techoCamara??Infinity)<6,holgura:jugador.holgura,velocidad:p.v}),dt))
  // Ver desde 8 cm deja 25 cm de precisión a 600 m: desde el aire el pasto y las fachadas se pelean con
  // lo que tienen detrás y titilan. Lejos del suelo sólo está cerca el propio avión. Cada cambio borra el
  // historial del suavizado (temporal.js): entre 16 y 22 m se queda como estaba.
@@ -1116,20 +1169,25 @@ function cam(dt){
    if(peso)camera.position.y+=peso*(altura(p.x,p.z)-altura(camera.position.x,camera.position.z))
    camera.rotation.set(p.pitch-(ojo?.12:.045),-a,0,'YXZ')
   }else{
-   const seguimiento=1-clamp(abs(p.aim)*1.45,0,1)
-   a-=(p.arrastre||0)*seguimiento
-   let d=(bus?14:furgon?10:p.seat.ride?5.18:6.74)+abs(p.v)*.066+(p.empuje||0)*.038
-   for(let r=2;r<d;r+=.41)if(piso.bloqueaCamara(p.x-r*sin(a),p.z+r*cos(a),.12)){d=r;break}
-   let y=clamp((bus?6.4:furgon?5.4:p.seat.ride?2.63:3.12)-p.pitch*6.1-(p.empuje||0)*.011,1.15,bus?9:furgon?8:5.82)
+   const seguimiento=1-clamp(abs(p.aim)*1.45,0,1),plano=cine?toma(bus?'bus':furgon?'furgon':p.seat.ride?'moto':'carro'):null
+   {const r=p.a-sigue.rumbo(p,dt);if(plano)a-=Math.atan2(sin(r),cos(r))*seguimiento}
+   if(!plano)a-=(p.arrastre||0)*seguimiento
+   let d=(plano?plano.d:bus?14:furgon?10:p.seat.ride?5.18:6.74)+abs(p.v)*(plano?.03:.066)+(p.empuje||0)*(plano?.09:.038)
+   if(sigue.nuevo)detras.reiniciar()
+   const entera=d
+   d=detras.medir(d,(r,g)=>piso.bloqueaCamara(p.x-r*sin(a+g),p.z+r*cos(a+g),.12),dt)
+   let y=clamp((plano?plano.y:bus?6.4:furgon?5.4:p.seat.ride?2.63:3.12)-p.pitch*(plano?8:6.1)-(p.empuje||0)*.011,plano?.8:1.15,bus?9:furgon?8:5.82)+(1-d/entera)*1.1+(bus||furgon?0:1.35*detras.alzar(r=>tocaVehiculo(p.x-r*sin(a),p.z+r*cos(a),.3,p.seat,p.seat.nivel||0),entera,dt))
    camera.position.set(p.x-d*sin(a),y+piso.offset+piso.apoyoAuto,p.z+d*cos(a))
-   const frente=furgon?5.5:2.5,ax=p.x+sin(a)*frente,az=p.z-cos(a)*frente
+   const frente=plano?4:furgon?5.5:2.5,ax=p.x+sin(a)*frente,az=p.z-cos(a)*frente
    const base=altura(camera.position.x,camera.position.z)
    const ajuste=peso?peso*(altura(p.x,p.z)-base):0
    camera.position.y+=ajuste
-   camera.lookAt(ax,piso.offset+piso.apoyoAuto+1.14+p.pitch*1.6+ajuste+(1-peso)*(altura(ax,az)-base),az)
+   camera.lookAt(ax,piso.offset+piso.apoyoAuto+(plano?plano.mira:1.14)+p.pitch*1.6+ajuste+(1-peso)*(altura(ax,az)-base),az)
+   if(plano&&sigue.ladeo)camera.rotateZ(sigue.ladeo*seguimiento)
   }
  }
 }
+const sigue=rezago(),detras=brazo()
 const formatoAltura=new Intl.NumberFormat(region),coma=region==='es-CO'?',':'.'
 function informar(id,texto){
  const nodo=$(id)
@@ -1228,6 +1286,7 @@ function tick(now){
   const adelanto=anticipoTransito(p,mobile?90:220),corrido=Math.sign(p.v||0)*adelanto*.8
   transito(p,dt,zonaExterior(p.x,p.z)?ciudad.vecinas(p.x+sin(p.a)*corrido,p.z-cos(p.a)*corrido,260):null,adelanto)
   circular(p,dt,zonaExterior(p.x,p.z),rutaLigera,muestraLigera,blocked,posePiloto,circuitoLigero,!cargaInicial.hidden)
+  if(cargaInicial.hidden)pintarPilotos(p.movilidad.ligeros,camera,dt,telefono)
   }
   if(piso.terminal.campana()&&sound&&piso.enTerminal)ruidos.campana()
   if(sound&&!p.seat?.avion)ruidos.actualizar(dt,p,jugador.estado,f,freno,traffic,hour>.55,piso.buses,entorno,piso.troncal)
@@ -1239,6 +1298,8 @@ function tick(now){
   coches.actualizar(dt,p,entorno,!cargaInicial.hidden)
   ambulantes.actualizar(dt,p,entorno,now)
   jauria.actualizar(dt,p)
+  // También mientras carga: al entrar, la calle ya está cerrada y no hay tirones por armar a la gente.
+  ciclo.actualizar(dt,p,!!p.seat?.avion)
   deporte.actualizar(dt,p,entorno)
   }
   actualizarTramos(p,now)
@@ -1346,19 +1407,7 @@ async function prepararInicio(){
  // Adelantar mallas y programas opcionales mientras se preparan las calles.
  // Las peticiones se comparten con el juego y no bloquean el arranque.
  coches.preparar()
- let terminarVariantes
- if(!soloVista)try{
-  const autos=programasAutos(),marcados=anticiparActores(autos)
-  const calles=[...autos,materialTela(),...piso.anticipar,...anticiparExcavacion(mats,T)]
-  if(hypot(p.x,p.z+115)<760)calles.push(...recorte94.anticipar)
-  const figuras=[]
-  if(hypot(p.x-1750,p.z-8600)<1200){
-   const {anticipoEstatua}=await import('./centroVida.js')
-   figuras.push(anticipoEstatua(T))
-  }
-  terminarVariantes=anticiparVariantes(T,scene,camera,renderer,mats.windows,calles,figuras,marcados)
- }
- catch(e){console.warn('No se pudo adelantar el enlace de materiales.',e)}
+ if(!soloVista&&!variantes)variantes=await pedirVariantes().catch(sinVariantes)
  const limite=performance.now()+10000,canal=new MessageChannel()
  apurarAutos(true)
  // Resolver las fuentes de los rótulos mientras carga (1 a 4 ms cada una en juego).
@@ -1383,6 +1432,7 @@ async function prepararInicio(){
    autos=!mostrarAutos(p,0)&&!dosRuedas&&!autosPorVer()
   }
   precompilar?.adelantar()
+  variantes?.paso?.()
   calentar?.(3)
   if(personaje&&personas&&autos&&!gente.lista.some(q=>q.cargando&&!q.cuerpo)){
    barra.style.setProperty('--avance',.95)
@@ -1392,6 +1442,7 @@ async function prepararInicio(){
   // Si hay una cuadra a medio armar, seguir en cuanto el navegador atienda lo demás. Si sólo falta la red, esperar.
   await new Promise(r=>{if(ciudad.armando){canal.port1.onmessage=r;canal.port2.postMessage(0)}else setTimeout(r,4)})
  }while(performance.now()<limite)
+ await texturasListas
  canal.port1.close()
  exigirGraficos()
  ciudad.alcanceInicial=Infinity
@@ -1414,7 +1465,8 @@ async function prepararInicio(){
   }
   catch(e){console.warn('No se pudo anticipar la vista inicial.',e)}
  }
- try{terminarVariantes?.()}catch(e){console.warn('No se pudo preparar un material.',e)}
+ try{variantes?.()}catch(e){console.warn('No se pudo preparar un material.',e)}
+ variantes=null;ciudad.alCeder=null
  // Solo las piezas ya montadas de los vehículos, sin pedir otros modelos.
  if(precarga)for(const o of scene.children)if(o.userData.auto&&o.visible)o.traverseVisible(precarga.agregar)
  pielInicial=null
@@ -1430,7 +1482,7 @@ function comprobarInicio(){
  if(renderer.getContext().isContextLost())return false
  adelantarRecortes()
  const n=renderer.info.programs.length
- const lista=ciudad.listo(265)&&fachadas.listo()&&!autosPorVer()
+ const lista=ciudad.listo(265)&&fachadas.listo()&&!autosPorVer()&&ciclo.listo
  // Lo lejano sigue llegando durante varios segundos: aquí sólo cuenta lo que está cerca.
  estables=lista&&programas===n?estables+1:0
  programas=n

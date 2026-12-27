@@ -32,7 +32,25 @@ export function volver(avisar,espera=1500,veces=telefono?VECES:1){
  // Darle tiempo al sistema de recoger lo que soltó.
  setTimeout(()=>location.reload(),espera)
 }
+// Una pestaña guardada abre la página de una versión anterior con casi todos sus módulos, también guardados, y los que faltan
+// llegan ya de la nueva. No encajan, y la carga fallaba a los varios segundos. Comparar con otro módulo no sirve: también
+// puede salir de lo guardado. Por eso se le pregunta al servidor, sin esperar la respuesta para seguir cargando. Si es otra,
+// se pide la página de nuevo, una vez por versión y nunca con el juego ya abierto.
+export async function actualizar(pagina=globalThis.document?.documentElement?.dataset.version,pedir=()=>fetch('./version.js',{cache:'no-store',priority:'high'}),donde=()=>sessionStorage,recargar=()=>location.reload()){
+ // Sin red, sin respuesta o sin dónde anotar no se recarga: podría no parar nunca.
+ try{
+  const r=await pedir(),actual=r.ok&&/'(V[\d.]+)'/.exec(await r.text())?.[1]
+  if(!pagina||!actual||pagina===actual||dentro||volviendo)return false
+  const guardar=donde()
+  if(guardar.getItem('bogotown.version')===actual)return false
+  guardar.setItem('bogotown.version',actual)
+ }catch{return false}
+ saliendo=true
+ recargar()
+ return true
+}
 export async function abrirGraficos(lienzo,opciones,avisar){
+ void actualizar()
  const gl=lienzo.getContext('webgl2',opciones)
  if(!gl)return gl
  if(gl.isContextLost()){

@@ -7,13 +7,11 @@
 // Escribe dist/calle/<clave>.lejos.bin (Uint16, little-endian).
 import {readFileSync,writeFileSync,readdirSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
+import {pathToFileURL} from 'node:url'
 
 const calle=new URL('../../dist/calle/',import.meta.url)
-const meta=Number(process.argv[2])||1300
-let claves=process.argv.slice(3)
-if(!claves.length)claves=readdirSync(calle).filter(f=>/^[a-z]+\d+\.bin$/.test(f)).map(f=>f.slice(0,-4))
 
-function leer(clave){
+export function leer(clave){
  let d=readFileSync(new URL(clave+'.bin',calle))
  if(d[0]===0x1f)d=gunzipSync(d)
  const n=d.readUInt32LE(12),j=JSON.parse(d.subarray(20,20+n)),bin=d.subarray(28+n)
@@ -29,7 +27,9 @@ function leer(clave){
  return {P:acc(p.attributes.POSITION),I:acc(p.indices)}
 }
 
-function simplificar(P,I,meta){
+// importa(v): cuánto más pesa el error alrededor del vértice v (la cara, por ejemplo). sueltos: los bordes abiertos también se
+// reducen, para mallas que se ven de lejos.
+export function simplificar(P,I,meta,importa=()=>1,sueltos=false){
  const nv=P.length/3,nt=I.length/3
  // Copias de un mismo punto (costuras de UV) forman un grupo.
  const grupo=new Int32Array(nv),copias=[],porPunto=new Map()
@@ -51,7 +51,7 @@ function simplificar(P,I,meta){
  for(let t=0;t<nt;t++){
   const [a,b,c]=tri[t].map(v=>pos(grupo[v])),n=normal(a,b,c),l=Math.hypot(...n)
   if(!l)continue
-  const x=n[0]/l,y=n[1]/l,z=n[2]/l,d=-(x*a[0]+y*a[1]+z*a[2]),w=l/2
+  const x=n[0]/l,y=n[1]/l,z=n[2]/l,d=-(x*a[0]+y*a[1]+z*a[2]),w=l/2*Math.max(...tri[t].map(importa))
   const q=[x*x,x*y,x*z,x*d,y*y,y*z,y*d,z*z,z*d,d*d]
   for(const v of tri[t]){const g=grupo[v];for(let i=0;i<10;i++)Q[g*10+i]+=w*q[i]}
  }
@@ -65,7 +65,14 @@ function simplificar(P,I,meta){
   const a=grupo[tri[t][i]],b=grupo[tri[t][(i+1)%3]],k=a<b?a*ng+b:b*ng+a
   aristas.set(k,(aristas.get(k)||0)+1)
  }
- for(const [k,n] of aristas)if(n!==2){fijo[Math.floor(k/ng)]=1;fijo[k%ng]=1}
+ if(!sueltos)for(const [k,n] of aristas)if(n!==2){fijo[Math.floor(k/ng)]=1;fijo[k%ng]=1}
+ // Sueltos, pero con memoria: cada borde pesa como una pared parada sobre él, para que un zapato no se despegue de su media.
+ if(sueltos)for(let t=0;t<nt;t++)for(let i=0;i<3;i++){
+  const u=grupo[tri[t][i]],v=grupo[tri[t][(i+1)%3]];if(aristas.get(u<v?u*ng+v:v*ng+u)!==1)continue
+  const A=pos(u),B=pos(v),n=normal(...tri[t].map(x=>pos(grupo[x]))),e=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],p=[e[1]*n[2]-e[2]*n[1],e[2]*n[0]-e[0]*n[2],e[0]*n[1]-e[1]*n[0]],l=Math.hypot(...p);if(!l)continue
+  const [x,y,z]=p.map(k=>k/l),d=-(x*A[0]+y*A[1]+z*A[2]),w=(e[0]**2+e[1]**2+e[2]**2)*Math.max(importa(tri[t][i]),importa(tri[t][(i+1)%3])),q=[x*x,x*y,x*z,x*d,y*y,y*z,y*d,z*z,z*d,d*d]
+  for(const g of [u,v])for(let k=0;k<10;k++)Q[g*10+k]+=w*q[k]
+ }
  const muerto=new Uint8Array(ng),version=new Int32Array(ng)
  const vecinos=g=>{const s=new Set();for(const t of deGrupo[g])for(const v of tri[t]){const h=grupo[v];if(h!==g)s.add(h)}return s}
  // A qué copia de V va cada copia de U: la que comparte un triángulo con ella.
@@ -131,10 +138,16 @@ function simplificar(P,I,meta){
  return Uint16Array.from(salida)
 }
 
-for(const clave of claves){
- const m=leer(clave)
- if(!m){console.log(clave,'no es realista, se omite');continue}
- const indice=simplificar(m.P,m.I,meta)
- writeFileSync(new URL(clave+'.lejos.bin',calle),Buffer.from(indice.buffer))
- console.log(clave,(m.I.length/3)+' → '+(indice.length/3)+' triángulos')
+// Con import (figurasSala.mjs) sólo presta sus funciones.
+if(import.meta.url===pathToFileURL(process.argv[1]).href){
+ const meta=Number(process.argv[2])||1300
+ let claves=process.argv.slice(3)
+ if(!claves.length)claves=readdirSync(calle).filter(f=>/^[a-z]+\d+\.bin$/.test(f)).map(f=>f.slice(0,-4))
+ for(const clave of claves){
+  const m=leer(clave)
+  if(!m){console.log(clave,'no es realista, se omite');continue}
+  const indice=simplificar(m.P,m.I,meta)
+  writeFileSync(new URL(clave+'.lejos.bin',calle),Buffer.from(indice.buffer))
+  console.log(clave,(m.I.length/3)+' → '+(indice.length/3)+' triángulos')
+ }
 }

@@ -3,6 +3,7 @@ import {bloqueo as blocked,calleCercana,ubicarAuto} from './espacio.js'
 import {cars,traffic} from './cars.js'
 import {rides,pose as poseRide,devolverPiloto} from './rides.js'
 import {conducir,inercia,detenerGolpe} from './choques.js'
+import {cierre,chocaCuerpo} from './calzadaCerrada.js'
 import {apoyoMonumento,apoyoRosa,apoyoAndino,apoyoUnilago,apoyoNoroccidente,apoyoSantaAna,pisoMuelle} from './sedes.js'
 export {blocked}
 const {cos,sin,abs,hypot,min,max}=Math,clip=(x,a,b)=>min(b,max(a,x))
@@ -263,7 +264,8 @@ export function step(dt,f,s,brake,run,piso,marcha){
   let x=p.x+speed*(sin(p.a)*f+cos(p.a)*s),z=p.z+speed*(-cos(p.a)*f+sin(p.a)*s)
   const cruce=marcha?.iniciar(dt,x-p.x,z-p.z)
   if(cruce){x=p.x+cruce.u*cruce.paso;z=p.z+cruce.w*cruce.paso}
-  const libre=marcha?.libre||piso?.libre||blocked
+  const paso=marcha?.libre||piso?.libre||blocked
+  const libre=cierre.gente&&abs(p.nivel||0)<.9?(X,Z,r)=>paso(X,Z,r)||+chocaCuerpo(X,Z,r,p.x,p.z):paso
   const hx=libre(x,p.z,.29),sx=hx?p.x:x
   // Al detenerse o desplazarse solo en X, ambas consultas son idénticas.
   const hz=sx===x&&z===p.z?hx:libre(sx,z,.29)

@@ -2,6 +2,7 @@
 // autónomos siguen validando sus carriles en espacio.cabeAuto.
 import {cars,traffic,ubicarAuto} from './cars.js'
 import {bloqueo} from './espacio.js'
+import {cierre,chocaCuerpo} from './calzadaCerrada.js'
 import {chocaPilar} from './apoyos.js'
 const {sin,cos,abs,min,max,hypot,exp}=Math
 const listas=[cars,traffic],rodando=new Set(),plan=new Map()
@@ -11,13 +12,17 @@ const ancho=c=>c.ride?(c.tipo==='bike'?.34:.42):c.sport?.99:c.semiancho?c.semian
 const largo=c=>c.ride?(c.tipo==='bike'?.93:1.04):c.semilargo&&!c.sport?c.semilargo*c.obj.scale.z:c.taxi?2.04:c.bahia?2.07:2.27
 const centro=c=>c.centroZ&&!c.sport?c.centroZ*c.obj.scale.z:0
 const apoyos=[0,1,-1,.5,-.5]
+// A la ciclovía no se entra con motor. Quien ya estaba adentro cuando abrió puede salir.
+const cerrada=(c,x,z)=>cierre.dentro&&c.tipo!=='bike'&&(c.nivel||0)<1&&cierre.dentro(x,z)&&!cierre.dentro(c.x,c.z)
 function fijo(c,x,z,a,piso){
  const nivel=c.nivel||0
  if(piso&&!piso.permiteAuto(x,z,a,c))return 1
+ if(cierre.gente&&c.tipo==='bike'&&nivel<1&&chocaCuerpo(x,z,.42,c.x,c.z))return 1
  const r=ancho(c)-.018,l=largo(c)-r,u=sin(a)*l,v=-cos(a)*l
  x-=sin(a)*centro(c);z+=cos(a)*centro(c)
  for(const t of apoyos){
   const X=x+t*u,Z=z+t*v
+  if(cerrada(c,X,Z))return 1
   const hit=bloqueo(X,Z,r,c,true,nivel,true)
   if(hit)return hit
   if(chocaPilar(X,Z,r,nivel))return 1
@@ -201,7 +206,7 @@ function conducirArticulado(p,c,x,z,a,dt,piso){
  if(abs(angulo)>.67)return 1
  for(const t of [-5.84,-4,-2,0,2,4,6,8,9.35]){
   const rumbo=t<0?b:a,X=x+t*sin(rumbo),Z=z-t*cos(rumbo)
-  const hit=bloqueo(X,Z,1.26,c,true,c.nivel)
+  const hit=cerrada(c,X,Z)?1:bloqueo(X,Z,1.26,c,true,c.nivel)
   if(hit||chocaPilar(X,Z,1.26,c.nivel)||!piso.permiteAuto(X,Z,rumbo,c)){
    if(hit!==2)p.impacto=max(p.impacto||0,abs(p.v))
    return hit||1

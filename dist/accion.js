@@ -1,6 +1,7 @@
 // Locomoción y acciones de juego. Tanto los gestos como las teclas disparan
 // el mismo estado. La integración vertical es independiente del FPS.
 import {protagonista,vistaEquipo} from './protagonista.js'
+import {sentar} from './jinete.js'
 import {movimiento} from './salto.js'
 import {seguimiento} from './seguimiento.js'
 import {libre} from './impactos.js'
@@ -184,7 +185,7 @@ export function accion({T,scene,camera,p,altura,bloqueo,piso,say,contacto,invali
   Object.assign(estado,{x:p.x,y:suelo+fis.aire,z:p.z,a:rumbo,velocidad:vel,suelo,elevacion:fis.apoyo,obstaculo:fis.gesto,salto:fis.aire,trepando:fis.trepando,vertical:fis.vertical,ataque:fase,arma,modelo:ARMAS.indexOf(sel),combo,apuntar})
  }
  // retrato(camera): otra cámara mira al jugador, que se dibuja aunque se juegue en primera persona.
- let retrato=null
+ let retrato=null,montado=null
  function colocar(dt){
   if(retrato&&listo&&!estatica&&!p.seat){estado.visible=true;retrato(camera);return true}
   if(!cam3||!listo||estatica||p.seat)return false
@@ -235,7 +236,12 @@ export function accion({T,scene,camera,p,altura,bloqueo,piso,say,contacto,invali
   if(!cam3&&!retrato||!listo||p.seat||estatica)estado.visible=false
   estado.pitch=camera.rotation.x
   acierto=max(0,acierto-dt)
-  estado.fasePaso=avatar?.actualizar(dt,estado)
+  // En bicicleta o moto va la misma persona; el piloto simple queda sólo mientras ella carga.
+  const montura=p.seat?.ride&&!estatica?p.seat:null
+  if(montado&&montado!==montura)sentar(montado,false)
+  montado=montura
+  if(montura&&avatar?.montar(dt,montura,p.v))sentar(montura,true)
+  else{if(montura)sentar(montura,false);estado.fasePaso=avatar?.actualizar(dt,estado)}
   // Mira telescópica: clic derecho con el Remington 700 acerca 4x
   const zoomMeta=sel.id==='r700'&&(mirando||apunta)&&!p.seat?4:1
   zoom+=(zoomMeta-zoom)*(1-exp(-dt*14))
@@ -254,5 +260,5 @@ export function accion({T,scene,camera,p,altura,bloqueo,piso,say,contacto,invali
   reticula()
  }
  UI()
- return {get figura(){return avatar?.raiz},marcha:fis,preparado,vestir,retratar(f){retrato=f;seg.reiniciar();invalidar()},tecla,gatillos,reiniciar,detener,colocar,animar,preparar,alternar,get salto(){return fis.salto},get cam3(){return cam3},get estado(){return estado}}
+ return {get figura(){return avatar?.raiz},marcha:fis,preparado,vestir,retratar(f){retrato=f;seg.reiniciar();invalidar()},tecla,gatillos,reiniciar,detener,colocar,animar,preparar,alternar,get salto(){return fis.salto},get cam3(){return cam3},get holgura(){return seg.holgura},get estado(){return estado}}
 }
