@@ -294,6 +294,32 @@ try{
  assert.deepEqual(new Set(consultas),new Set(programas.values()))
 }
 
+// Sin enlace en paralelo los programas anticipados se piden de a uno, dos por delante de la GPU como mucho, y son los mismos.
+{
+ const {anticiparVariantes,filaGPU}=await import('../dist/prepararProgramas.js')
+ const vallas=[],hechos=[],pedidos=[],gl={SYNC_STATUS:1,SIGNALED:2,SYNC_GPU_COMMANDS_COMPLETE:3,fenceSync:()=>{const v={};vallas.push(v);return v},getSyncParameter:v=>hechos.includes(v)?2:0,deleteSync(){},flush(){},isContextLost:()=>false}
+ const armar=goteo=>{
+  const vistos=[],consultas=[]
+  const sim={...renderer,extensions:{has:()=>false},getContext:()=>gl,compile(lote){
+   for(const o of lote.children){vistos.push(o.type+o.material.type+!!o.isInstancedMesh+o.material.side+!!o.material.map+o.material.vertexColors);props.set(o.material,{programs:new Map([[0,{program:{},isReady:()=>true,getUniforms(){consultas.push(this)}}]])})}
+   pedidos.push(lote.children.length)
+  }}
+  return [vistos,consultas,anticiparVariantes(T,sala,cam,sim,new T.MeshPhongMaterial(),[new T.MeshPhongMaterial()],[],false,undefined,[],goteo),sim]
+ }
+ const [todos,,]=armar(false);pedidos.length=0
+ const [uno,consultas,terminar,sim]=armar(true)
+ assert.equal(pedidos.length,0,'Nada se pide hasta el primer turno')
+ for(let i=0;i<5;i++)terminar.paso()
+ assert.deepEqual(pedidos,[1,1],'Con dos por delante se espera a la GPU')
+ hechos.push(vallas[0]);terminar.paso();terminar.paso()
+ assert.deepEqual(pedidos,[1,1,1]);assert.equal(filaGPU(sim).cabe(),false)
+ assert.equal(consultas.length,0,'Pedir no consulta')
+ terminar()
+ assert.deepEqual([...uno].sort(),[...todos].sort(),'Al terminar están todos')
+ assert.equal(consultas.length,todos.length)
+ terminar.paso();assert.equal(uno.length,todos.length)
+}
+
 // La puerta aplaza el dibujo de un programa sin consultar, no hace llamadas
 // síncronas dentro del dibujo, consulta fuera del cuadro, nunca oculta nada
 // para siempre, pide repintar la sombra y no actúa durante la carga.

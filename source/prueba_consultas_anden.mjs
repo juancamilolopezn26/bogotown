@@ -1,4 +1,5 @@
 // Mismos obstáculos y calzadas con el filtro de proximidad y la búsqueda completa.
+import {cierre,tocaSolido,esperaPaso} from '../dist/calzadaCerrada.js'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {gunzipSync} from 'node:zlib'
@@ -8,7 +9,7 @@ const dist=new URL('../dist/',import.meta.url)
 const fuente=(await readFile(new URL('espacio.js',dist),'utf8'))
  .replace(/^import .*$/gm,'').replace(/^export \{.*\}$/gm,'').replace(/^export /gm,'')
 const cars=[],traffic=[],nada=()=>{}
-const deps={carriles,cars,traffic,walls:[],obstacles:[],murosSector:nada,
+const deps={cierre,tocaSolido,esperaPaso,carriles,cars,traffic,walls:[],obstacles:[],murosSector:nada,
  obstaculosEje93:nada,obstaculosMetro:nada,obstaculosObras:nada,obstaculosParque:nada}
 const {bloqueo,registrar,retirar,calleCercana,fueraCalzada,buscarCalle}=new Function(...Object.keys(deps),
  fuente+'\nreturn {bloqueo,registrar,retirar,calleCercana,fueraCalzada,buscarCalle}')(...Object.values(deps))

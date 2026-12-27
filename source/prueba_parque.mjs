@@ -1,3 +1,4 @@
+import {cierre,tocaSolido,esperaPaso} from '../dist/calzadaCerrada.js'
 import {troncosTM} from '../dist/estacionesTM.js'
 import {despejarTM} from '../dist/despejeTM.js'
 import {murosSector,pasarPorPatio} from '../dist/sedes.js'
@@ -32,7 +33,7 @@ const ciudad=await js('ciudad')
 const inicio=ciudad.indexOf('const metros='),fin=ciudad.indexOf('\n}\n',ciudad.indexOf('function abrir('))+2
 const abrir=new Function('asignarNiveles','bordillosEnSuperficie','sustituyePredioMetro','separarLiceo','ajustarSenderosCruces','arbolesSinObras','arbolesFueraDeObra','troncosTM','despejarTM','ajustarArbolesParque',ciudad.slice(inicio,fin)+';return abrir')(asignarNiveles,bordillosEnSuperficie,sustituyePredioMetro,separarLiceo,ajustarSenderosCruces,arbolesSinObras,arbolesFueraDeObra,troncosTM,despejarTM,ajustarArbolesParque)
 const vacio=()=>{}
-const deps={murosSector,pasarPorPatio,idEstacion,obstaculosEstacion,obstaculosObras,obstaculosMetro,carriles,obstaculosParque,obstaculosEje93,obstaculosTorres:vacio,obstaculosAndino:vacio,
+const deps={cierre,tocaSolido,esperaPaso,murosSector,pasarPorPatio,idEstacion,obstaculosEstacion,obstaculosObras,obstaculosMetro,carriles,obstaculosParque,obstaculosEje93,obstaculosTorres:vacio,obstaculosAndino:vacio,
  obstaculosUnilago:vacio,obstaculosNoroccidente:vacio,obstacles:[],walls:[],cars:[],traffic:[]}
 const {registrar,bloqueo,retirar}=new Function(...Object.keys(deps),
  await js('espacio')+';return {registrar,bloqueo,retirar}')(...Object.values(deps))

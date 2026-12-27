@@ -353,3 +353,24 @@ test('con el gatillo del mando hundido, cambiar de arma no dispara la nueva hast
   cuadros(2,false);cuadros(40,true)
   assert.ok(impactos.length>antes+1)
 })
+
+test('al montarse va la misma persona, nunca el piloto simple, y al bajar queda de pie', async () => {
+  for(const tercera of [true,false]){
+    const {p,avatar,avanzar,camera}=await escena({tercera})
+    const [obj,rider,rueda]=[new T.Group(),new T.Group(),new T.Group()]
+    obj.rotation.order='YXZ';obj.position.set(3,.3,-90)
+    Object.assign(obj.userData,{rider,wheels:[rueda],montura:{clave:'prueba',sillin:[0,.9,.3],punoDer:[.234,1,-.3],punoIzq:[-.234,1,-.3],ejePuno:[.93,0,.36],biela:[.295,.1],largoBiela:.17,pedalX:.12,tronco:12}})
+    const q={ride:true,tipo:'bike',obj,tomado:true}
+    Object.assign(p,{seat:q,x:3,z:-90,v:4});avanzar(3)
+    assert.ok(avatar.visible&&!rider.visible)
+    assert.ok(avatar.position.distanceTo(obj.position)<1e-9)
+    assert.equal(avatar.getObjectByName('Contacto').visible,false)
+    assert.ok(avatar.getObjectByName('Equipo en tercera persona').visible===false)
+    // Desde el capó no se ve por dentro.
+    q.ocultaCapo=true;avanzar();assert.equal(avatar.visible,false);q.ocultaCapo=false
+    q.tomado=false;Object.assign(p,{seat:null,x:4,v:0});avanzar(2)
+    assert.ok(!rider.visible&&!q.jinete)
+    assert.equal(avatar.visible,tercera)
+    if(tercera)assert.ok(Math.abs(avatar.rotation.x)+Math.abs(avatar.rotation.z)<1e-9&&avatar.getObjectByName('Contacto').visible)
+  }
+})

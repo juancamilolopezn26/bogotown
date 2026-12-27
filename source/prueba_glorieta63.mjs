@@ -1,6 +1,7 @@
 // node source/prueba_glorieta63.mjs
 // Glorieta de la Calle 63 con Carrera 50: sentido del anillo, continuidad de
 // entradas y salidas, ocho semáforos con su acceso y tráfico sin bloqueo.
+import {cierre,tocaSolido,esperaPaso} from '../dist/calzadaCerrada.js'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
@@ -23,7 +24,7 @@ try{
   scene.add(await construirSector(id,1))
  }
  const traffic=Array.from({length:26},()=>({x:1e5,z:1e5,a:0,exterior:true,obj:{visible:false,rotation:{}},contorno:{largo:2.24,centro:0}}))
- const deps={pasoDeRuta,offsetPuente,offset94,traffic,cars:[],numeroCarriles,viasTransito94,ubicarAuto:(q,x,z,a)=>Object.assign(q,{x,z,a,nivel:0}),
+ const deps={cierre,tocaSolido,esperaPaso,pasoDeRuta,offsetPuente,offset94,traffic,cars:[],numeroCarriles,viasTransito94,ubicarAuto:(q,x,z,a)=>Object.assign(q,{x,z,a,nivel:0}),
   enCarrilTM:()=>false,cabeAuto:()=>false,ambulancias:[],darTurnos(){},acabarTurno(){},reiniciarTurnos(){},permiteParqueoEnDosSentidos:()=>false,moveTraffic(){},mostrarAutos(){}}
  const red=new Function(...Object.keys(deps),codigo+';return {transito,construir,nodos:()=>nodos,ruta,circulando}')(...Object.values(deps))
  red.construir(datos)

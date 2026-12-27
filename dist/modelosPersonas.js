@@ -1,3 +1,5 @@
+import {telefono} from './telefono.js'
+import {soltarImagen} from './soltar.js'
 const archivos=['casual-man','casual-woman','business-man','business-woman']
 // Personas realistas convertidas por source/personas/convertir.py: archivo,
 // clase (0 hombre informal, 1 mujer informal, 2 hombre formal, 3 mujer
@@ -11,6 +13,7 @@ export const realistas=new URLSearchParams(globalThis.location?.search||'').get(
  ['mujer05',3,3],['oficinaf04',3,3],['mujer09',3,2],['mujer68',3,2],['oficinaf01',3,1]
 ]
 const pendientes=new Map()
+const mapaDe=m=>m.scene.getObjectByProperty('isSkinnedMesh',true).material.map
 
 // Conservar la escena original, las texturas y los clips. El parser y el
 // ArrayBuffer completo se pueden liberar al terminar la carga.
@@ -18,7 +21,10 @@ const pendientes=new Map()
 // archivo de una persona realista.
 export function modeloPersona(tipo){
  if(!pendientes.has(tipo)){
-  const carga=(typeof tipo==='string'&&tipo.includes('+')?vestir(tipo):cargar(typeof tipo==='string'?tipo:archivos[tipo])).catch(e=>{pendientes.delete(tipo);throw e})
+  const abrir=()=>typeof tipo==='string'&&tipo.includes('+')?vestir(tipo):cargar(typeof tipo==='string'?tipo:archivos[tipo])
+  // La imagen de la persona, para leerle los colores. En celular se soltó al subirla: se abre otra vez.
+  const conLamina=m=>Object.assign(m,{lamina:async()=>{const i=mapaDe(m).image;return i.soltada?mapaDe(await abrir()).image:i}})
+  const carga=abrir().then(conLamina).catch(e=>{pendientes.delete(tipo);throw e})
   pendientes.set(tipo,carga)
  }
  return pendientes.get(tipo)
@@ -106,6 +112,7 @@ async function cargar(archivo){
   datos=await new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  }
  const {scene,animations,asset}=await new GLTFLoader().parseAsync(abrirPersona(datos),'')
+ if(telefono)scene.traverse(o=>{if(o.material?.map)o.material.map.onUpdate=soltarImagen})
  return {scene,animations,asset,clone}
 }
 
@@ -198,10 +205,11 @@ async function vestir(clave){
 
  await ceder()
  // Atlas doble, con la piel del cuerpo corregida.
- const ia=a.material.map.image,ib=b.material.map.image,S=Math.max(ia.width,ia.height,ib.width,ib.height)
+ const ma=a.material.map.image,mb=b.material.map.image,S=Math.max(ma.width,ma.height,mb.width,mb.height)
  const lienzo=document.createElement('canvas');lienzo.width=2*S;lienzo.height=S
  const c=lienzo.getContext('2d',{willReadFrequently:true})
- c.drawImage(ib,0,0,S,S);c.drawImage(ia,S,0,S,S)
+ // Cada una se dibuja apenas llega: en celular se puede soltar mientras se espera la otra.
+ c.drawImage(await B.lamina(),0,0,S,S);c.drawImage(await A.lamina(),S,0,S,S)
  const piel=(m,nom,x0)=>{
   const g=m.geometry.attributes,datos=c.getImageData(x0,0,S,S).data,suma=[0,0,0];let n=0
   for(let i=0;i<g.position.count;i++){

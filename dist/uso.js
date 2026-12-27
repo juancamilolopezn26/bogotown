@@ -13,7 +13,7 @@ export const ZONAS=[['Chicó',50,-100],['Parque de la 93',450,-185],['Zona T',43
  ['Rafael Uribe Uribe',-1109,12848],['Tunjuelito',-3012,14939],['Ciudad Bolívar',-2469,16870],['Usme',796,17607]]
 
 // Sólo en el sitio público: ni en local, ni en pruebas, ni con un navegador manejado por un programa, ni si pide no ser medido.
-const DESARROLLO=['prueba','pruebas','sliders','diagnostico','medir','rendimiento','vista','alcances','avioneta']
+const DESARROLLO=['prueba','pruebas','sliders','ligero','diagnostico','medir','rendimiento','vista','alcances','avioneta']
 export function permitido(lugar=globalThis.location,nav=globalThis.navigator){
  if(lugar?.hostname!=='bogo.town'||typeof nav?.sendBeacon!=='function'||nav.webdriver||nav.globalPrivacyControl)return false
  const q=new URLSearchParams(lugar.search)

@@ -60,10 +60,12 @@ export function crearCarrera(T,cadera,lados,{talon,punta,perfil}=zapatoViejo){
  const coxis=new T.Vector3(),direccion=new T.Vector3(),rodilla=new T.Vector3(),canilla=new T.Vector3()
  const inversa=new T.Quaternion(),rotMuslo=new T.Quaternion(),rotTibia=new T.Quaternion(),rotPie=new T.Quaternion()
  const euler=new T.Euler()
- let velocidadMedia=0
+ let velocidadMedia=null
 
- function avanzar(dt,velocidad){
+ // desde: fase de quien ya venía caminando en otra malla (figurasSala.js). Sigue el mismo paso, a la misma velocidad.
+ function avanzar(dt,velocidad,desde){
   velocidad=max(0,velocidad)
+  velocidadMedia??=desde===undefined?0:velocidad
   velocidadMedia+=(velocidad-velocidadMedia)*(1-exp(-dt*(velocidad>velocidadMedia?13:10)))
   const v=velocidadMedia
   // Se camina hasta ~1.8 m/s y se trota desde ~2.3 m/s (transición humana
@@ -72,7 +74,7 @@ export function crearCarrera(T,cadera,lados,{talon,punta,perfil}=zapatoViejo){
   const ciclo=escala*mezcla(zancadaCaminar(v),zancadaCorrer(v),correr)
   // Cada ciclo cubre dos pasos. Durante el apoyo, cada metro que avanza
   // la raíz resta un metro en la trayectoria de la suela.
-  const fase=(estado.fase+velocidad*dt/ciclo)%1
+  const fase=((desde??estado.fase)+velocidad*dt/ciclo)%1
   // Apoyo de cada pie como fracción del ciclo: 0.40 trotando (vuelo corto)
   // a 0.30 a 5.25 m/s (contacto ≈0.19 s). La cadera baja al 45% del apoyo.
   const apoyo=mezcla(.4,.3,s),angulo=((fase+.75)%1)*vuelta

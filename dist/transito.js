@@ -8,6 +8,7 @@ import {offset94} from './hundido.js'
 import {viasTransito94} from './sentidos94.js'
 import {pasoDeRuta} from './desniveles.js'
 import {offsetPuente} from './viaductos.js'
+import {cierre} from './calzadaCerrada.js'
 import {ambulancias,darTurnos,acabarTurno,reiniciarTurnos} from './ambulancias.js'
 
 const {sin,cos,abs,min,max,atan2,hypot,ceil,floor}=Math
@@ -111,6 +112,8 @@ function construir(datos){
    // los tramos que permanecen dentro del carril reservado.
    const dx=b.x-a.x,dz=b.z-a.z
    if(!nivelRuta&&enCarrilTM(a.x+.18*dx,a.z+.18*dz)&&enCarrilTM(a.x+.82*dx,a.z+.82*dz))continue
+   // Ciclovía: ni la calzada cerrada ni las bocacalles que mueren en ella.
+   if(cierre.dentro&&!nivelRuta&&(cierre.dentro(a.x,a.z)||cierre.dentro(b.x,b.z)||cierre.dentro(a.x+dx/2,a.z+dz/2))){a.corte=b.corte=true;continue}
    for(const sentido of unico?[1]:[1,-1]){
     const u=dx*sentido/l,v=dz*sentido/l
     // En estas calzadas locales, los dos carriles quedan al lado libre del bordillo.
@@ -129,7 +132,24 @@ function construir(datos){
    }
   }
  }
- anterior=datos.slice()
+ if(cierre.dentro)podar()
+ anterior=datos.slice();anteriorCierre=cierre.revision
+}
+// Al cerrar una calzada quedan calles de un sentido que ya no llevan a ninguna parte: nadie entra a ellas.
+let anteriorCierre=0,estreno=0
+function podar(){
+ const cola=[...nodos.values()].filter(n=>n.corte)
+ while(cola.length){
+  const n=cola.pop()
+  for(let i=n.entradas.length-1;i>=0;i--){
+   const s=n.entradas[i]
+   if(n.salidas.some(t=>giroLegal(s,t)))continue
+   n.entradas.splice(i,1)
+   const k=s.a.salidas.indexOf(s);if(k>=0)s.a.salidas.splice(k,1)
+   s.muerto=true;cola.push(s.a)
+  }
+ }
+ for(const l of indice.values())for(let i=l.length-1;i>=0;i--)if(l[i].s.muerto)l.splice(i,1)
 }
 function giroLegal(s,t){
  return (t.b.x!==s.a.x||t.b.z!==s.a.z)&&s.u*t.u+s.v*t.v>=-.22
@@ -820,6 +840,12 @@ function simular(p,dt,vecinas){
   if(fuera)q.exterior=true
   else{devolver(q);repintar=true}
  }
+ // Ciclovía: el carro que quedó adentro al abrir se va apenas no se le ve de cerca.
+ if(cierre.dentro)for(const q of traffic)if(q!==p.seat&&q.exterior&&circulando.has(q)&&cierre.dentro(q.x,q.z)){
+  const d2=(q.x-p.x)**2+(q.z-p.z)**2
+  if(estreno!==cierre.revision||d2>70**2||!enVista(q.x,q.z,p))ocultar(q)
+ }
+ estreno=cierre.revision
  if(fuera){
   if(!exterior){
    exterior=true
@@ -834,7 +860,7 @@ function simular(p,dt,vecinas){
    else{q.exterior=true;ocultar(q)}
   }
   if(quedanNucleo)moveTraffic(dt,p)
-  if(vecinas.length!==anterior.length||vecinas.some((c,i)=>anterior[i]!==c)){
+  if(cierre.revision!==anteriorCierre||vecinas.length!==anterior.length||vecinas.some((c,i)=>anterior[i]!==c)){
    construir(vecinas);p.movilidad?.reconstruir(nodos);candidatos=[];espera=0
   }
   espera-=dt
