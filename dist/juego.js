@@ -57,6 +57,7 @@ import {senales} from './semaforos.js'
 import {createRides,updateRides,pilotos,pintarPilotos,pose as posePiloto} from './rides.js'
 import {actor as p,vehiculoAccion,ocupado,step,reset,blocked,enter} from './control.js'
 import {misiones} from './misiones.js'
+import {SALIDA} from './llegada.js'
 import {trabajos} from './trabajos.js'
 import {COMIDAS,taller} from './economia.js'
 import {arsenal,pesos} from './arsenal.js'
@@ -241,6 +242,8 @@ const inicios=new Map([
  ['accesos',[1.41,-122.2,2.01,.13]]
 ])
 inicios.set('bonnaventto',inicios.get('bonaventto'))
+// Recién salido de la aduana de El Dorado, donde empieza «De vuelta en Bogotá».
+inicios.set('llegadas',SALIDA)
 const paradasCiudad=[...paradasUrbanas,...paradasNorte].map(([,nombre,zona,...pose])=>[nombre,zona,...pose])
 for(const [clave,nombre,zona] of [
  ['panorama','Mirador del sendero','Transversal 2'],['quebrada','Quebrada del Virrey','Parque El Virrey'],
@@ -486,7 +489,7 @@ for(const evento of ['pointerdown','pointerup','keydown'])addEventListener(event
 function stop(){jugador?.detener();joy.soltar();keys={};fwd=right=0;stick=null;raton?.soltar();$('#stick').style.transform='none';document.querySelectorAll('.held').forEach(b=>b.classList.remove('held'))}
 let viajando=false
 const tercera=opciones.get('camara')==='3'||opciones.get('camara')!=='1'&&
- (!inicio||zonaInicial||enCasa||paradasUrbanas.some(([clave])=>clave===remota)||paradasNorte.some(([clave])=>clave===remota)||remota==='bonnaventto'||['superficie94','salida94','puente94','panorama','quebrada','virrey','deprimido94','viaducto','pasarela','transmilenio','glorieta','paso94','diagonal92','estacion100'].includes(remota))
+ (!inicio||zonaInicial||enCasa||paradasUrbanas.some(([clave])=>clave===remota)||paradasNorte.some(([clave])=>clave===remota)||remota==='bonnaventto'||['llegadas','superficie94','salida94','puente94','panorama','quebrada','virrey','deprimido94','viaducto','pasarela','transmilenio','glorieta','paso94','diagonal92','estacion100'].includes(remota))
 const desgasteAutos=desgaste(T,scene)
 // Mantener un solo blanco por acción, incluidos los jugadores de la sala.
 function contacto(x,y,z,tx,ty,tz,r=0){
@@ -673,10 +676,11 @@ async function aCabecera(){
  finally{avioneta.reponer();avioneta.c.subir();hood=false;uiTime=-1e4;updateUI();viajando=false;$('#loading').hidden=true;stop();sincronizarAudio()}
 }
 const prediosChico=[null,data[0]]
+// Llegadas sólo está en el mapa: adentro de la terminal no se puede dejar a un pasajero (trabajos.js).
 const navegacion=mapa(p,estado=>{
  paused=estado;stop()
  sincronizarAudio()
-},(x,z,...mas)=>{uso.viaje(x,z);return viajar(x,z,...mas)},paradasCiudad,()=>enEncargo()?[...(mision.activa?mision.puntos():[]),...camello.puntos(),...red.puntos()]:[...mision.puntos(),...tienda.puntos(),...mecanica.puntos(),...vestuario.puntos(),...hogar.puntos(),...camello.puntos(),...red.puntos()],()=>[prediosChico,...ciudad.vecinas(p.x,p.z,600)])
+},(x,z,...mas)=>{uso.viaje(x,z);return viajar(x,z,...mas)},[...paradasCiudad,['Aeropuerto El Dorado · Llegadas','Terminal 1 · Llegadas · Piso 1',...SALIDA]],()=>enEncargo()?[...(mision.activa?mision.puntos():[]),...camello.puntos(),...red.puntos()]:[...mision.puntos(),...tienda.puntos(),...mecanica.puntos(),...vestuario.puntos(),...hogar.puntos(),...camello.puntos(),...red.puntos()],()=>[prediosChico,...ciudad.vecinas(p.x,p.z,600)])
 // De desarrollo: sólo con ?pruebas=1 salen en el menú y responden las teclas I, L y T.
 const pruebas=opciones.get('pruebas')==='1'
 const herramienta=()=>{const b=document.createElement('button');b.className='wide';if(pruebas)$('#graficos').append(b);return b}

@@ -15,7 +15,7 @@ const chico=[
 // Los únicos lugares con punto en el mapa: sitios conocidos en zonas trabajadas a detalle. Los
 // demás conservan su enlace directo (?lugar=…) y salen sólo al buscarlos por nombre.
 const conPunto=new Set([
- 'Aeropuerto El Dorado · Fontibón','Avioneta · El Dorado, aviación general','Avioneta · pista de Guaymaral',
+ 'Aeropuerto El Dorado · Fontibón','Aeropuerto El Dorado · Llegadas','Avioneta · El Dorado, aviación general','Avioneta · pista de Guaymaral',
  'Plaza de Bolívar · La Candelaria','Acceso a Monserrate · Santa Fe','Teleférico y funicular de Monserrate','Sendero de Monserrate',
   'Monserrate · estación del teleférico','Santuario de Monserrate · Santa Fe','Santuario de Guadalupe · Santa Fe','Museo Nacional · Santa Fe',
  'Plaza de Lourdes · Chapinero','El Campín · Teusaquillo','Parque Simón Bolívar · Teusaquillo',

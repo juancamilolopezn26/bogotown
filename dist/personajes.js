@@ -319,12 +319,13 @@ export function personajes({T,scene,p,altura}){
   q.g.rotation.y=a+(azar(q.semilla^0x9e37)()-.5)*.6
   q.orientado=true
  }
- // datos: {nombre,modelo,persona?,x,z,a?,color,activo:()=>bool,...}
+ // datos: {nombre,modelo,persona?,x,z,a?,cota?,color,activo:()=>bool,...}
+ // cota: altura absoluta del piso para quien está adentro de un edificio. Sin ella pisa la calle.
  function crear(datos){
   const g=new T.Group()
   const marca=new T.Mesh(new T.OctahedronGeometry(.32),new T.MeshBasicMaterial({color:datos.color,fog:false}))
   marca.scale.y=1.5;marca.position.y=2.45;marca.userData.sinPiso=true;g.add(marca)
-  g.position.set(datos.x,sueloDePie(altura,datos.x,datos.z),datos.z)
+  g.position.set(datos.x,datos.cota??sueloDePie(altura,datos.x,datos.z),datos.z)
   if(datos.a!=null)g.rotation.y=datos.a
   g.userData.figuraSol=true
   scene.add(g)
@@ -348,15 +349,17 @@ export function personajes({T,scene,p,altura}){
  // Busca el personaje activo más cercano a menos de HABLAR metros (a pie)
  function actualizar(dt,now){
   cerca=null
-  const t=now/1000
+  const t=now/1000,pie=altura(p.x,p.z)+(p.nivelInterior??0)
   for(const q of lista){
    const activo=q.activo?q.activo():true
    q.g.visible=activo
    if(!activo)continue
    const g=q.g,d=q.d=Math.hypot(g.position.x-p.x,g.position.z-p.z)
+   // Adentro, a quien pasa por el piso de arriba no lo miran ni le hablan.
+   const mismoPiso=q.cota==null||abs(pie-q.cota)<1.6
    if(d<160){
     // Al viajar, la página de relieve fina y las calles pueden llegar después.
-    if((q.espera-=dt)<=0){
+    if(q.cota==null&&(q.espera-=dt)<=0){
      const regla=sueloDePie(altura,q.x,q.z)
      q.espera=.5
      // Medir cuando el piso cercano ya cargó; si no hay superficie clara, la regla.
@@ -375,14 +378,14 @@ export function personajes({T,scene,p,altura}){
     if(d<160&&(d<60||q.acumulado>.1)){
      const paso=min(.1,q.acumulado);q.acumulado=0
      let mira=null
-     if(d<14){
+     if(d<14&&mismoPiso){
       const ojo=altura(p.x,p.z)+(p.seat?1.15:p.height??1.9)-g.position.y-.93*q.alto
       mira={yaw:envolver(atan2(p.x-g.position.x,p.z-g.position.z)-g.rotation.y),pitch:-atan2(ojo,max(d,.5)),cerca:d<6&&!p.seat}
      }
      q.vida(paso,t,q.parpado,mira)
     }
    }
-   if(d<HABLAR&&!p.seat&&(!cerca||d<cerca.d))cerca=q
+   if(d<HABLAR&&mismoPiso&&!p.seat&&(!cerca||d<cerca.d))cerca=q
   }
   avanzarPiso()
   if(abierto&&abierto.q!==cerca){abierto.cerrar();abierto=null}
