@@ -243,11 +243,12 @@ export function accion({T,scene,camera,p,altura,bloqueo,piso,say,contacto,invali
   if(montura&&avatar?.montar(dt,montura,p.v))sentar(montura,true)
   else{if(montura)sentar(montura,false);estado.fasePaso=avatar?.actualizar(dt,estado)}
   // Mira telescópica: clic derecho con el Remington 700 acerca 4x
-  const zoomMeta=sel.id==='r700'&&(mirando||apunta)&&!p.seat?4:1
+  // y el telescopio de la casa (casaInterior.js) trae su propio aumento, sin retícula.
+  const zoomMeta=retrato?.zoom??(sel.id==='r700'&&(mirando||apunta)&&!p.seat?4:1)
   zoom+=(zoomMeta-zoom)*(1-exp(-dt*14))
   if(Math.abs(zoom-zoomMeta)<.01)zoom=zoomMeta
   if(camera.zoom!==zoom){camera.zoom=zoom;camera.updateProjectionMatrix()}
-  mirilla.hidden=zoom<2
+  mirilla.hidden=zoom<2||!!retrato
   primera?.({visible:!estado.visible&&!p.seat&&zoom<2,arma,modelo:ARMAS.indexOf(sel),ataque:fase,apuntar:mirando||apunta,velocidad:vel,dt})
   fx.actualizar(dt)
   if(fase>=0&&!disparo&&fase>=(arma?.25:.39)){

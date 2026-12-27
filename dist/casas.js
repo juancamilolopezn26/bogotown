@@ -27,7 +27,7 @@ export const CASAS=[
   nota:'Tres alcobas, balcón a la calle y tres cupos.',
   portero:{nombre:'Don Evaristo',modelo:2,persona:'vigilante01',x:6.8,z:-130.5},
   garaje:{x:2.2,z:-110,a:0,paso:6.4}},
- {id:'lagartos',nombre:'Penthouse en Los Lagartos',corto:'Penthouse de Los Lagartos',lugar:'Calle 119 · junto al Club Los Lagartos',precio:1200000,cupos:6,
+ {id:'lagartos',nombre:'Penthouse en Los Lagartos',corto:'Penthouse de Los Lagartos',lugar:'Calle 119 · junto al Club Los Lagartos',precio:1200000,cupos:6,interior:'lagartos',
   nota:'Último piso en edificio de ladrillo, a una cuadra del club, con seis cupos al frente.',
   portero:{nombre:'Don Hipólito',modelo:2,persona:'vigilante01',x:-4410,z:-1368.5},
   garaje:{x:-4401.7,z:-1360.3,a:-1.4244,paso:6.2}}
@@ -92,6 +92,7 @@ export function casas({hud,say,gente,liberar,p,auto,curar,alPagar,parqueo,mundo}
   #casa button:disabled{background:#ffffff1a;color:#fff9;cursor:default}
   #casa .salir,#casa .suave{background:#ffffff26;color:#fff;min-width:0}
   #casa.lado{left:auto;right:max(14px,env(safe-area-inset-right));transform:translateY(-50%);width:min(430px,94vw)}
+  #visor{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at center,#0000 0 41vmin,#000c 42.5vmin,#000 44vmin)}
   #fundido{position:fixed;inset:0;background:#05080a;opacity:0;pointer-events:none;transition:opacity .3s ease;z-index:30;display:grid;place-items:center;color:#cfe7ef;font:600 15px system-ui;letter-spacing:.04em}
   @media(max-width:710px){#casa{font-size:12px;padding:12px}#casa.lado{left:50%;right:auto;transform:translate(-50%,-50%)}}`
  document.head.appendChild(estilo)
@@ -100,6 +101,8 @@ export function casas({hud,say,gente,liberar,p,auto,curar,alPagar,parqueo,mundo}
  caja.addEventListener('pointerdown',e=>e.stopPropagation())
  caja.addEventListener('click',e=>e.stopPropagation())
  hud.appendChild(caja)
+ const visor=document.createElement('div')
+ visor.id='visor';visor.hidden=true;hud.appendChild(visor)
  const fundido=document.createElement('div')
  fundido.id='fundido';document.body.appendChild(fundido)
  // Fundido a negro (1) o de vuelta (0); espera a que termine.
@@ -202,6 +205,7 @@ export function casas({hud,say,gente,liberar,p,auto,curar,alPagar,parqueo,mundo}
  function cerrarAdentro(){
   if(!modo)return
   if(modo==='ropero')sistema?.retrato(false)
+  if(modo==='telescopio'){sistema?.mirar(false);visor.hidden=true}
   modo=null;caja.hidden=true;caja.classList.remove('lado')
  }
  // E adentro: cierra el panel o usa lo que esté al alcance. Siempre se queda con la tecla.
@@ -211,10 +215,11 @@ export function casas({hud,say,gente,liberar,p,auto,curar,alPagar,parqueo,mundo}
   if(modo){cerrarAdentro();return true}
   const q=sistema.cercano()
   if(q?.id==='puerta')salirCasa()
-  else if(q&&!propia(dentro)&&q.id!=='closet')say(tr('Solo para propietarios · Puedes comprar en portería'))
+  else if(q&&!propia(dentro)&&q.id!=='closet'&&q.id!=='telescopio')say(tr('Solo para propietarios · Puedes comprar en portería'))
   else if(q?.id==='cama')descansar()
   else if(q?.id==='closet')abrirAdentro('ropero')
   else if(q?.id==='llaves')abrirAdentro('llaves')
+  else if(q?.id==='telescopio'){modo='telescopio';sistema.mirar(true);visor.hidden=false}
   return true
  }
 
@@ -378,7 +383,7 @@ export function casas({hud,say,gente,liberar,p,auto,curar,alPagar,parqueo,mundo}
    sistema?.actualizar(dt)
    if(dentro&&!sistema.adentro&&!cambiando){dentro=null;cerrarAdentro()}
    // El panel de adentro se cierra al alejarse de lo que lo abrió.
-   if(modo&&sistema.cercano()?.id!==(modo==='ropero'?'closet':'llaves'))cerrarAdentro()
+   if(modo&&sistema.cercano()?.id!==(modo==='ropero'?'closet':modo))cerrarAdentro()
   },
   usar,cancelar,
   visitar(id){

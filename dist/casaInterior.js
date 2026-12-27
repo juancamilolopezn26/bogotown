@@ -11,6 +11,7 @@ import {materiales,Obra,atlas} from './casaObra.js'
 export const INTERIORES={
  niza:()=>import('./interiorNiza.js').then(m=>m.niza),
  chico:()=>import('./interiorChico.js').then(m=>m.chico),
+ lagartos:()=>import('./interiorLagartos.js').then(m=>m.lagartos),
  baratillo:()=>import('./interiorBaratillo.js').then(m=>m.baratillo),
  salsoteca:()=>import('./interiorSalsoteca.js').then(m=>m.salsoteca),
  corrientazo:()=>import('./interiorCorrientazo.js').then(m=>m.corrientazo)
@@ -125,6 +126,18 @@ export function interiorCasa({T,scene,mats,altura,piso,p,camera,renderer,jugador
    if(!actual)return
    if(si){const {g,plano}=actual,r=plano.retrato;Object.assign(p,{x:g.position.x+r.u,z:g.position.z+r.v,a:r.a,pitch:0,v:0});jugador.reiniciar()}
    retrato(si);invalidar?.()
+  },
+  // Por el telescopio de la terraza: la vista sigue el giro del jugador, muy de cerca.
+  mirar(si){
+   if(!si||!actual?.plano.telescopio){jugador.retratar(null);return}
+   const {g,plano}=actual,{ojo,zoom,a,pitch}=plano.telescopio
+   Object.assign(p,{a,pitch,v:0})
+   const vista=cam=>{
+    cam.position.set(g.position.x+ojo[0],g.position.y+ojo[1],g.position.z+ojo[2])
+    cam.position.y-=altura(cam.position.x,cam.position.z)
+    cam.rotation.set(p.pitch,-p.a,0,'YXZ')
+   }
+   vista.zoom=zoom;jugador.retratar(vista);invalidar?.()
   },
   get retratando(){return retratando},
   actualizar(dt){
