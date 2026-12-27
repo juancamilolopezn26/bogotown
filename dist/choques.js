@@ -1,7 +1,7 @@
 // Los automóviles del jugador y los desplazados usan el suelo libre. Los
 // autónomos siguen validando sus carriles en espacio.cabeAuto.
 import {cars,traffic,ubicarAuto} from './cars.js'
-import {bloqueo} from './espacio.js'
+import {bloqueo,ocupaTroncal} from './espacio.js'
 import {cierre,chocaCuerpo} from './calzadaCerrada.js'
 import {chocaPilar} from './apoyos.js'
 const {sin,cos,abs,min,max,hypot,exp}=Math
@@ -204,10 +204,12 @@ function conducirArticulado(p,c,x,z,a,dt,piso){
  const b=c.b+p.v*dt*sin(a-c.b)/4.42
  const angulo=Math.atan2(sin(a-b),cos(a-b))
  if(abs(angulo)>.67)return 1
+ const enCarril=c.carril?.(x,z)
  for(const t of [-5.84,-4,-2,0,2,4,6,8,9.35]){
   const rumbo=t<0?b:a,X=x+t*sin(rumbo),Z=z-t*cos(rumbo)
-  const hit=cerrada(c,X,Z)?1:bloqueo(X,Z,1.26,c,true,c.nivel)
-  if(hit||chocaPilar(X,Z,1.26,c.nivel)||!piso.permiteAuto(X,Z,rumbo,c)){
+  // La ciclovía no cierra la troncal: la cruza. Ahí solo se cuida a la gente que va pasando.
+  const hit=enCarril?cierre.gente&&(c.nivel||0)<1&&chocaCuerpo(X,Z,1.25,c.x+t*sin(t<0?c.b:c.a),c.z-t*cos(t<0?c.b:c.a))?1:ocupaTroncal(X,Z,1.2,c,c.nivel):cerrada(c,X,Z)?1:bloqueo(X,Z,1.26,c,true,c.nivel)
+  if(hit||!enCarril&&(chocaPilar(X,Z,1.26,c.nivel)||!piso.permiteAuto(X,Z,rumbo,c))){
    if(hit!==2)p.impacto=max(p.impacto||0,abs(p.v))
    return hit||1
   }
