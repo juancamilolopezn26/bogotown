@@ -61,12 +61,18 @@ export const ubicarAuto=(q,x,z,a)=>Object.assign(q,{x,z,a})`)
  for(const n of ['idioma','salto','cartografia','arsenal','personajes','misiones','salud','multijugador','enemigos','figurasSala']){
   await copyFile(new URL(n+'.js',raiz),join(tmp,n+'.js'))
  }
+ // Los encargos de verdad de encargos.js tienen su propia prueba. Aquí, uno que anota lo que misiones.js le pide a un paso con guion.
+ await writeFile(join(tmp,'encargos.js'),`export const visto=[],guia={r:undefined,punto:{x:40,z:0,nombre:'Meta'}}
+export const encargos=[{id:'guion',titulo:'Con guion',pago:10000,personaje:{nombre:'Guion',modelo:0,persona:'hombre03',x:0,z:60},frase:'Hola',
+ pasos:[{tipo:'guion',texto:c=>'Paso '+(c.datos.n||0),empezar(c){visto.push('empezar');c.datos.n=1},revisar(c,dt){c.datos.dt=dt;return guia.r},
+  punto:()=>guia.punto,detalle:()=>'Fresco 90 %',accion:c=>c.datos.golpe?null:{texto:'Dormir',usar(){visto.push(c.hora())}},choque(v,c){c.datos.golpe=v},terminar(){visto.push('terminar')}}],
+ cuenta:(pago,c)=>pago*(c.datos.golpe?.5:1),acabar(c,bien){visto.push(bien?'logrado':'fallado')}}]`)
  const [{arsenal},{personajes},{misiones},{salud},{multijugador}]=await Promise.all(
   ['arsenal','personajes','misiones','salud','multijugador'].map(n=>import(join(tmp,n+'.js'))))
  const p={x:0,z:0,seat:null,v:0,a:0},hud=new Elemento(),avisos=[]
  const ctx={T,p,hud,altura:()=>0,scene:new T.Scene(),piso:{offset:0,apoyo:()=>0},say:t=>avisos.push(t)}
  const {traffic}=await import(join(tmp,'cars.js'))
- const gente=personajes(ctx),vida=salud(ctx),m=misiones({...ctx,gente})
+ const gente=personajes(ctx),vida=salud(ctx),m=misiones({...ctx,gente,entorno:{hora:()=>7}})
  const red=multijugador({...ctx,salud:vida})
  const panel=hud.children.find(h=>h.id==='enLinea')
  assert.equal(socket,undefined)
@@ -149,19 +155,33 @@ export const ubicarAuto=(q,x,z,a)=>Object.assign(q,{x,z,a})`)
   assert.ok(gente.hablar()&&gente.hablar(),q.nombre+' '+(q.m?.id||'paso'))
  }
  const encargos=gente.lista.filter(q=>q.m)
- assert.equal(encargos.length,10)
+ assert.equal(encargos.length,11)
  // Cada persona realista que pide un personaje existe en calle/ (si no, el
  // juego reintenta la carga cada 10 s y el personaje no aparece).
  const pedidas=new Set(gente.lista.map(q=>q.persona).filter(Boolean))
  assert.ok(pedidas.size>=10)
  for(const n of pedidas)await access(new URL('calle/'+n+'.bin',raiz))
- assert.equal(m.puntos().length,10)
+ assert.equal(m.puntos().length,11)
  aceptar(encargos[1]);p.seat={salud:100};m.actualizar(.1,1);m.actualizar(76,2)
- assert.equal(m.puntos().length,10);assert.equal(arsenal.plata,0)
+ assert.equal(m.puntos().length,11);assert.equal(arsenal.plata,0)
  aceptar(encargos.find(q=>q.m.id==='tinto'));m.choque(5)
- assert.equal(m.puntos().length,10)
+ assert.equal(m.puntos().length,11)
  let esperado=0
+ // Un paso con guion: entra y sale una sola vez, puede fallar con su motivo, mueve la meta y ajusta la paga.
+ {
+  const {visto,guia}=await import(join(tmp,'encargos.js')),q=encargos.find(q=>q.m.id==='guion'),panel=hud.children.find(h=>h.id==='mision')
+  aceptar(q);assert.deepEqual(visto,['empezar']);m.actualizar(.1,1)
+  assert.equal(m.accion().texto,'Dormir');m.accion().usar();assert.equal(visto.pop(),7)
+  assert.match(panel.innerHTML,/Paso 1.*Fresco 90 %/s);assert.deepEqual(m.puntos().map(d=>[d.x,d.nombre]),[[40,'Meta']])
+  guia.punto=[{x:1,z:2,nombre:'A'},{x:3,z:4,nombre:'B'}];m.actualizar(.1,2);assert.equal(m.puntos().length,2)
+  guia.punto=null;m.actualizar(.1,3);assert.equal(m.puntos().length,0)
+  guia.r='Se dañó';m.actualizar(.1,4);assert.equal(avisos.at(-1),'Se dañó');assert.deepEqual(visto.splice(0),['empezar','terminar','fallado'])
+  assert.equal(m.puntos().length,11);assert.equal(m.accion(),null);assert.equal(arsenal.plata,0)
+  guia.r=undefined;aceptar(q);m.choque(5);assert.equal(m.accion(),null);guia.r=true;m.actualizar(.1,5)
+  assert.deepEqual(visto,['empezar','terminar','logrado']);esperado=5000;assert.equal(arsenal.plata,esperado)
+ }
  for(const q of encargos){
+  if(q.m.id==='guion')continue
   assert.ok(q.activo(),q.m.id)
   aceptar(q)
   for(const paso of q.m.pasos){
@@ -185,8 +205,8 @@ export const ubicarAuto=(q,x,z,a)=>Object.assign(q,{x,z,a})`)
   esperado+=q.m.id==='abuela'?15400:q.m.pago
   assert.equal(arsenal.plata,esperado,q.m.id)
  }
- assert.equal(m.puntos().length,10)
- console.log('Diez encargos, salud, pagos, chat y minimapa de la sala')
+ assert.equal(m.puntos().length,11)
+ console.log('Diez encargos, pasos con guion, salud, pagos, chat y minimapa de la sala')
  {
   const p={x:0,y:1,z:0}
   const scene=new T.Scene(),gente=personajes({T,scene,p,altura:()=>0})

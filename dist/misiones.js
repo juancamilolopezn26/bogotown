@@ -8,12 +8,14 @@
 //  carro    subirse a cualquier carro
 //  varios   pasar por varios lugares en cualquier orden
 //  seguir   seguir a un carro del tráfico sin perderlo ni pegarse
+//  guion    el paso trae sus propias reglas (ver encargos.js)
 // Opciones: limite (total), sinChoques y domicilio (paga según el carro).
 import {puntoMini} from './personajes.js'
 import {arsenal,pesos} from './arsenal.js'
 import {traffic} from './cars.js'
 import {tr,habla} from './idioma.js'
 import {doble,glifo,segun} from './leyendas.js'
+import {encargos} from './encargos.js'
 
 const LUGARES={
  parque93:{x:393,z:-139.2,nombre:'Parque de la 93'},
@@ -72,7 +74,8 @@ const MISIONES=[
  {id:'vigilancia',titulo:'Vigilancia',pago:24000,
   personaje:{nombre:'Detective Rojas',modelo:2,persona:'hombre07',x:-76,z:-223.53},
   frase:'Necesito que siga a un carro sin que lo pille. Ni muy cerca ni muy lejos. Un minuto, y me cuenta para dónde va.',
-  pasos:[carro(),{tipo:'seguir',duracion:60,texto:'Sigue al carro marcado sin acercarte mucho'}]}
+  pasos:[carro(),{tipo:'seguir',duracion:60,texto:'Sigue al carro marcado sin acercarte mucho'}]},
+ ...encargos
 ]
 const RADIO=14,CLAVE='bogotown.misiones',EMBUDO='bogotown.embudo'
 // Un color por significado, igual en la calle y en los mapas: morado quien da un encargo,
@@ -80,12 +83,14 @@ const RADIO=14,CLAVE='bogotown.misiones',EMBUDO='bogotown.embudo'
 // (En los mapas el destino viaja como '#ffdb61' y cartografia.colorMapa lo pinta turquesa.)
 const MORADO=0xb05cff,DESTINO=0x64f5e0
 
-export function misiones({T,scene,p,altura,say,hud,gente:personas,alCompletar}){
+export function misiones({T,scene,p,altura,say,hud,gente:personas,entorno,alCompletar}){
  let guardado={}
  try{guardado=JSON.parse(localStorage.getItem(CLAVE))||{}}catch{}
  let hechas=new Set((Array.isArray(guardado.hechas)?guardado.hechas:[]).filter(id=>MISIONES.some(m=>m.id===id)))
  if(hechas.size>=MISIONES.length)hechas.clear()
  let actual=null,paso=0,reloj=0,total=0,aviso=false,charla=null,pendientes=null,seguido=null,lejos=0
+ // Lo que reciben los pasos con guion. datos empieza vacío en cada intento.
+ const ctx={T,scene,p,altura,say,gente:personas,...entorno,datos:{}}
  // Cuántas veces se empezó, se terminó y se dejó cada misión en este navegador (para pruebas con gente).
  let embudo={}
  try{embudo=JSON.parse(localStorage.getItem(EMBUDO))||{}}catch{}
@@ -158,6 +163,7 @@ export function misiones({T,scene,p,altura,say,hud,gente:personas,alCompletar}){
   if(!s)return []
   if(s.tipo==='ir')return [lugar(s.lugar)]
   if(s.tipo==='varios')return [...pendientes].map(lugar)
+  if(s.tipo==='guion'){const q=s.punto?.(ctx);return Array.isArray(q)?q:q?[q]:[]}
   return []
  }
  function colocarMetas(){
@@ -168,6 +174,7 @@ export function misiones({T,scene,p,altura,say,hud,gente:personas,alCompletar}){
  function texto(s){
   if(s.tipo==='carro')return segun(tr('Consigue un carro (E junto a uno)'),tr('Consigue un carro (Y junto a uno)'))
   if(s.tipo==='varios')return tr('{texto} · faltan {n}',{texto:tr(s.texto)||tr('Pasa por todos los puntos'),n:pendientes.size})
+  if(typeof s.texto==='function')return s.texto(ctx)
   return tr(s.texto)||tr('Llega a {lugar}',{lugar:tr(lugar(s.lugar).nombre)})
  }
 
@@ -185,7 +192,7 @@ export function misiones({T,scene,p,altura,say,hud,gente:personas,alCompletar}){
  function aceptar(){
   const q=charla;if(!q)return
   cerrarCharla()
-  actual=q.m;paso=0;total=actual.limite||0;anotar(actual.id,'inicios');iniciarPaso()
+  actual=q.m;paso=0;ctx.datos={};total=actual.limite||0;anotar(actual.id,'inicios');iniciarPaso()
   if(actual)say(tr(actual.titulo)+' · '+texto(actual.pasos[0]))
  }
 
@@ -199,10 +206,14 @@ export function misiones({T,scene,p,altura,say,hud,gente:personas,alCompletar}){
    seguido=traffic.filter(c=>c!==p.seat&&c.obj?.visible!==false).sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z))[0]||null
    if(!seguido)return cancelar(tr('No hay carros que seguir por aquí. Intenta en una calle con tráfico.'))
   }
+  if(s.tipo==='guion')s.empezar?.(ctx)
   colocarMetas();pintar()
  }
+ // Se sale de un paso con guion al cumplirlo, al cancelar y al terminar: una sola vez.
+ function cerrarGuion(){const s=actual?.pasos[paso];if(s?.tipo==='guion')s.terminar?.(ctx)}
  function limpiarPaso(){seguido=null;flecha.visible=false}
  function avanzar(){
+  cerrarGuion()
   paso++
   if(paso>=actual.pasos.length)return completar()
   iniciarPaso();if(actual)say(texto(actual.pasos[paso]))
@@ -210,7 +221,7 @@ export function misiones({T,scene,p,altura,say,hud,gente:personas,alCompletar}){
  function cancelar(motivo){
   const m=actual
   if(charla)cerrarCharla()
-  if(m)anotar(m.id,'fallos')
+  if(m){anotar(m.id,'fallos');cerrarGuion();m.acabar?.(ctx,false)}
   actual=null;limpiarPaso();for(const g of metas)g.visible=false;api.sucio=true
   say(motivo||tr('Misión cancelada. {nombre} te sigue esperando.',{nombre:m?.personaje.nombre||tr('El personaje')}));pintar()
  }
@@ -218,11 +229,12 @@ export function misiones({T,scene,p,altura,say,hud,gente:personas,alCompletar}){
   const m=actual
   let pago=m.pago
   if(m.domicilio&&p.seat){const salud=p.seat.salud??100;pago*=.4+.6*salud/100}
+  if(m.cuenta)pago=m.cuenta(pago,ctx)
   pago=Math.round(pago/100)*100
   let extra=''
   hechas.add(m.id)
   if(hechas.size>=MISIONES.length){hechas.clear();extra=tr(' · ¡Hiciste todos los encargos! Vuelven a empezar.')}
-  guardar();arsenal.sumar(pago);anotar(m.id,'logros');alCompletar?.(m.id)
+  guardar();arsenal.sumar(pago);anotar(m.id,'logros');alCompletar?.(m.id);m.acabar?.(ctx,true)
   say(tr('¡Misión cumplida! +{plata}',{plata:pesos(pago)})+extra)
   actual=null;limpiarPaso();for(const g of metas)g.visible=false;api.sucio=true;pintar()
  }
@@ -238,7 +250,8 @@ export function misiones({T,scene,p,altura,say,hud,gente:personas,alCompletar}){
    const t=seg===null?null:Math.max(0,Math.ceil(seg))
    const tiempo=t===null?'':`<span class="tiempo${t<=15?' apurado':''}">⏱ ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}</span>`
    const n=actual.pasos.length
-   html=`<b>${tr(actual.titulo)}</b><div class="obj">${texto(s)}</div><div class="meta"><span>${n>1?tr('Paso {n} de {total}',{n:paso+1,total:n}):''}${n>1&&dist!=null?' · ':''}${dist!=null?Math.round(dist)+' m':''}</span>${tiempo}</div>`
+   const detalle=s.tipo==='guion'&&s.detalle?.(ctx)
+   html=`<b>${tr(actual.titulo)}</b><div class="obj">${texto(s)}</div><div class="meta"><span>${n>1?tr('Paso {n} de {total}',{n:paso+1,total:n}):''}${n>1&&dist!=null?' · ':''}${dist!=null?Math.round(dist)+' m':''}</span>${detalle?`<span>${detalle}</span>`:''}${tiempo}</div>`
   }
   if(html!==ultimoPanel){panel.classList.toggle('activa',!!actual);panel.innerHTML=html;ultimoPanel=html}
  }
@@ -263,6 +276,14 @@ export function misiones({T,scene,p,altura,say,hud,gente:personas,alCompletar}){
    else{lejos=0;aviso=false}
    reloj-=dt
    if(reloj<=0)return avanzar()
+  }else if(s.tipo==='guion'){
+   const r=s.revisar(ctx,dt)
+   if(typeof r==='string')return cancelar(r)
+   if(r)return avanzar()
+   // La meta puede moverse o cambiar dentro del mismo paso.
+   const lista=destinos()
+   if(lista.length)dist=Math.min(...lista.map(d=>Math.hypot(d.x-p.x,d.z-p.z)))
+   metas.forEach((g,i)=>{const d=lista[i];if(g.visible!==!!d||d&&(g.position.x!==d.x||g.position.z!==d.z)){g.visible=!!d;if(d)g.position.set(d.x,altura(d.x,d.z),d.z)}})
   }else{
    // ir o varios
    const lista=s.tipo==='varios'?[...pendientes]:[s.lugar]
@@ -289,8 +310,12 @@ export function misiones({T,scene,p,altura,say,hud,gente:personas,alCompletar}){
 
  api.fallar=motivo=>{if(actual)cancelar(motivo)}
  Object.defineProperty(api,'activa',{get:()=>!!actual})
+ // Lo que ofrece el paso en la tecla E cuando no hay con quién hablar: {texto,usar} o null.
+ api.accion=()=>{const s=actual?.pasos[paso];return s?.tipo==='guion'&&s.accion?.(ctx)||null}
  // Lo llama juego.js en cada choque fuerte (v en m/s)
  api.choque=v=>{
+  const s=actual?.pasos[paso]
+  if(s?.tipo==='guion')s.choque?.(v,ctx)
   if(actual?.sinChoques&&v>3)cancelar(tr('¡Se regó el tinto! Vuelve donde {nombre} para reintentar.',{nombre:actual.personaje.nombre}))}
 
  // Minimapa: morado encargos, amarillo destinos, rojo el carro a seguir
