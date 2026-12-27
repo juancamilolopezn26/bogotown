@@ -33,14 +33,19 @@ const panel={classList:{toggle(){}},set hidden(v){cambios++}}
 const document={createElement:()=>panel,head:{appendChild(){}}}
 let multa=0,accesible=false,disparos=0,linea=true,ocultarApoyo=false
 const arsenal={plata:100000,sumar:n=>{multa+=n}}
-const {policia}=cargar(leer('policia'),{tr,...mapa,rutaPolicial,arsenal,pesos:String,basePatrulla,distintivosPatrulla,calleCercana:()=>[-3,'Prueba',angulo],document},'policia')
 const scene=new T.Scene(),p={x:0,z:0}
+// Los blindados y las motos de verdad se miran en prueba_policiaEstrellas.mjs.
+let motosHechas=0,dificultad='tranquila',vecinos=true
+const falso=()=>{const g=new T.Group();g.userData={roja:{},azul:{},torre:new T.Group(),ruedas:[],recursos:[]};scene.add(g);return g}
+const {policia,DIFICULTAD}=cargar(leer('policia'),{tr,...mapa,rutaPolicial,arsenal,pesos:String,basePatrulla,distintivosPatrulla,calleCercana:()=>[-3,'Prueba',angulo],document,
+ cajaBlanco:()=>[],tanqueta:falso,CONTORNO_TANQUETA:{ancho:1.25,largo:2.9,centro:0,eje:1.65},VOLUMEN_TANQUETA:[],BOCA:{y:2.86,r:1.55},posarMoto:q=>q.obj.position.set(q.x,0,q.z),
+ motoPolicia(){motosHechas++;const obj=new T.Group();obj.userData={roja:{},azul:{}};scene.add(obj);return {ride:true,tipo:'moto',obj}}},'policia,DIFICULTAD')
 const {enemigos}=cargar(leer('enemigos'),{tr,protagonista:(T,scene,{persona}={})=>{
  avatares++;personas.add(persona);const raiz=new T.Group();scene.add(raiz)
  return {raiz,actualizar(){}}
 },ARMAS:[{},{},{cadencia:.25,daño:30}],entradaCilindro,blocked:()=>false,sueloDePie:()=>0},'enemigos')
 const agentes=enemigos({T,scene,p,altura:()=>0,salud:{dañar(){}},despejado:()=>linea,alDisparar:()=>disparos++})
-const api=policia({T,scene,p,altura:()=>0,say(){},hud:{appendChild(){}},salud:{},enemigos:agentes,despejado:q=>linea&&!(ocultarApoyo&&q.seguimiento.apoyo),accesible:()=>accesible,
+const api=policia({T,scene,p,altura:()=>0,say(){},hud:{appendChild(){}},salud:{},enemigos:agentes,despejado:q=>linea&&!(ocultarApoyo&&q.seguimiento.apoyo),accesible:()=>accesible,dificultad:()=>dificultad,testigo:()=>vecinos,
  ruidos:{sirena(){sirenas++;return {mover(){},parar(){sirenas--}}}}})
 for(let i=0;i<600;i++)api.actualizar(.016,true)
 assert.equal(cambios,1)
@@ -100,11 +105,12 @@ console.log({patrullas:20,liberados,compartidos,avatares,sirenas,llegaron})
 
 // Captura y fuego con un obstáculo interpuesto. La comprobación del tiro
 // debe repetirse aunque la última observación aún no haya caducado.
-for(const [tipo,n] of [['disparo',1],['peaton',2],['bajaPeaton',3],['policia',3],['bajaPolicia',4]]){
+for(const [tipo,n] of [['disparo',1],['peaton',1],['bajaPeaton',2],['policia',2],['bajaPolicia',3]]){
  api.crimen(tipo);assert.equal(api.estrellas,n);api.limpiar()
 }
 const puesto={x:0,z:-2,a:0,g:{visible:true}}
-api.crimen('policia')
+dificultad='normal'
+api.crimen('bajaPolicia')
 const guardia=api.incorporar(puesto)
 assert.equal(api.incorporar(puesto),guardia)
 assert.equal(puesto.g.visible,false)
@@ -132,22 +138,30 @@ assert.ok(puesto.g.visible&&!puesto.agente)
 
 // Sin agentes operativos, una patrulla vacía no bloquea el relevo.
 // El aviso de refuerzo tampoco reinicia la búsqueda indefinidamente.
+linea=true;accesible=false
 api.crimen('bajaPolicia');api.crimen('bajaPolicia')
 for(let j=0;j<1900;j++){
  for(const e of agentes.lista){e.ve=true;e.salir=null}
  api.actualizar(.02,false)
 }
-assert.equal(patrullas.length,5)
-assert.equal(agentes.lista.filter(agentes.vivo).length,10)
+// Cuatro estrellas: el cupo de unidades y un francotirador fuera de ellas.
+assert.equal(api.estrellas,4)
+assert.equal(patrullas.length,DIFICULTAD.normal.cupo[4])
+assert.deepEqual([...new Set(patrullas.map(q=>q.clase))].sort(),['camioneta','goes','moto'])
+const deUnidad=()=>agentes.lista.filter(e=>agentes.vivo(e)&&!e.franco).length
+assert.equal(deUnidad(),patrullas.reduce((n,q)=>n+q.agentes.length,0))
+assert.equal(agentes.lista.filter(e=>e.franco).length,1)
 for(const e of agentes.lista){e.vida=0;api.crimen('bajaPolicia')}
 for(let j=0;j<450;j++)api.actualizar(.02,false)
 assert.ok(agentes.lista.some(agentes.vivo))
-assert.ok(patrullas.length<=5)
-for(let j=0;j<1450;j++)api.actualizar(.02,false)
+linea=vecinos=false;for(const e of agentes.lista)e.ve=false
+assert.ok(patrullas.length<=DIFICULTAD.normal.cupo[5]+2)
+for(let j=0;j<8000;j++)api.actualizar(.02,false)
 assert.equal(api.estrellas,0)
 assert.equal(patrullas.length,0)
 assert.equal(sirenas,0)
 assert.equal(agentes.lista.length,0)
+dificultad='tranquila'
 console.log('Cobertura, captura, guardias, búsqueda y relevo verificados')
 
 // Persecución en calzada. El jugador también ocupa volumen en el tráfico.
@@ -224,17 +238,17 @@ rodar(28)
 assert.equal(api.estrellas,0)
 assert.equal(patrullas.length,0)
 ocultarApoyo=true
-arrancar(13,'peaton')
+dificultad='normal'
+arrancar(13,'policia')
 rodar(23)
+// Dos motos, cada una por su costado, sin tocarse ni quedar atrás.
 assert.equal(patrullas.length,2)
-assert.ok(patrullas[0].seguimiento.ve&&!patrullas[1].seguimiento.ve)
-assert.ok(patrullas.every(q=>!q.bajaron&&q.seguimiento.v>10))
-assert.ok(patrullas[1].z-patrullas[0].z>=8)
-assert.ok(patrullas[1].z-patrullas[0].z<23)
+assert.ok(patrullas.every(q=>q.clase==='moto'&&!q.bajaron&&q.seguimiento.v>10))
+assert.ok(patrullas[0].x*patrullas[1].x<0&&Math.abs(patrullas[0].x)>1)
+assert.ok(patrullas.every(q=>q.z-p.z>4&&q.z-p.z<34))
 p.v=0;rodar(7)
-assert.ok(patrullas.every(q=>q.bajaron))
-assert.ok(patrullas[1].z-patrullas[0].z>=8)
-ocultarApoyo=false
+assert.ok(patrullas.every(q=>q.bajaron&&!q.tomado))
+ocultarApoyo=false;dificultad='tranquila'
 
 // Una vía elevada no puede soltar policías al nivel de la calle.
 arrancar()

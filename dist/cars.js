@@ -1146,15 +1146,17 @@ function prepararAuto(q){
 // Al iniciar lejos del núcleo puede no haberse dibujado aún ningún auto cercano.
 // Modelos que usa la Policía en Bogotá, según el inventario del Distrito.
 const modelosPatrulla=['duster1','frontier','logan2','trafic'],donantes=[]
-let turnoPatrulla=0,tintaPolicia
-export function basePatrulla(){
+let turnoPatrulla=0
+const tintasPolicia=[]
+// modelo: la carrocería preferida; si aún no llega, sirve cualquiera de las listas.
+export function basePatrulla(modelo){
  // La patrulla copia las piezas cercanas de un carro. Los donantes de los
  // modelos de la Policía se turnan, empezando por la Duster; su malla cercana
  // se pide aquí y, mientras llega, sirve un carro que ya tenga los detalles.
  const apto=o=>!o.sport&&!o.taxi&&!o.especial&&!o.pool&&(!o.real||autoListo(o.real,false))
  for(const o of donantes)autoListo(o.real)
  const listos=donantes.filter(o=>autoListo(o.real,false))
- const q=listos.length?listos[turnoPatrulla++%listos.length]:cars.find(o=>apto(o)&&o.detalles?.length)||cars.find(apto)
+ const q=listos.find(o=>o.real===modelo)||(listos.length?listos[turnoPatrulla++%listos.length]:cars.find(o=>apto(o)&&o.detalles?.length)||cars.find(apto))
  if(q&&!q.detalles){
   prepararAuto(q)
   for(const m of q.detalles)m.visible=m.matrixWorldAutoUpdate=false
@@ -1163,15 +1165,17 @@ export function basePatrulla(){
 }
 // Distintivos de la patrulla sobre una malla real: franja y letrero pegados a
 // la lámina y el techo para la baliza. Son recursos compartidos: no liberarlos.
-export function distintivosPatrulla(q){
+// claro: letras blancas, para los carros negros del GOES.
+export function distintivosPatrulla(q,claro=false){
  const d=q.real&&patrullaReal(q.real)
  if(!d)return null
- if(d.letrero&&!tintaPolicia){
+ const i=claro?1:0
+ if(d.letrero&&!tintasPolicia[i]){
   const g=lienzo(512,96)
-  g.fillStyle='#17693a';g.textAlign='center';g.font='bold 88px Arial';g.fillText('P O L I C Í A',256,80,470)
-  tintaPolicia=new T.MeshLambertMaterial({map:textura(g),alphaTest:.5})
+  g.fillStyle=claro?'#f2f4f1':'#17693a';g.textAlign='center';g.font='bold 88px Arial';g.fillText('P O L I C Í A',256,80,470)
+  tintasPolicia[i]=new T.MeshLambertMaterial({map:textura(g),alphaTest:.5})
  }
- return {...d,tinta:tintaPolicia}
+ return {...d,tinta:tintasPolicia[i]}
 }
 // Mantener el detalle alrededor del jugador y extenderlo en el encuadre.
 // La esfera da margen al girar la cámara, incluso antes de ver la trompa.

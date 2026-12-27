@@ -1,5 +1,7 @@
 // Un solo recorrido compartido por las patrullas. La distancia acumulada
 // permite seguir curvas a otra velocidad sin buscar rutas en toda la ciudad.
+// Metros que deja cada unidad detrás del jugador, según su puesto en la fila.
+const FILA=[7,17,25,33]
 export function rutaPolicial(p,cabeAuto,despejado){
  const ruta=[]
  let serie=0
@@ -15,7 +17,8 @@ export function rutaPolicial(p,cabeAuto,despejado){
   punto.x=x;punto.z=z;punto.nivel=nivel;punto.s=ruta.length?fin.s+ds:0
   ruta.push(punto)
  }
- function pose(s,out){
+ // desvio: metros a la derecha de la ruta. Las motos van por un costado.
+ function pose(s,out,desvio=0){
   let i=0,j=ruta.length-1
   while(j-i>1){
    const k=(i+j)>>1
@@ -28,14 +31,15 @@ export function rutaPolicial(p,cabeAuto,despejado){
   // Tangente de varios metros para suavizar correcciones de dirección.
   const u=ruta[Math.max(0,i-1)],v=ruta[Math.min(ruta.length-1,j+1)]
   out.a=Math.atan2(v.x-u.x,u.z-v.z)
+  if(desvio){out.x+=Math.cos(out.a)*desvio;out.z+=Math.sin(out.a)*desvio}
  }
  function libre(q,o){
   return Math.hypot(o.x-p.x,o.z-p.z)>5.5&&
    !p.movilidad?.invade(q,o.x,o.z,o.a,q===o,o.nivel)&&!cabeAuto(o.x,o.z,o.a,q,o.nivel)
  }
- function salida(fuente,segunda){
+ function salida(fuente,puesto=0,lado=0){
   if(ruta.length<2)return null
-  const fin=ruta.at(-1).s,q={contorno:fuente.contorno}
+  const segunda=puesto>0,fin=ruta.at(-1).s,q={contorno:fuente.contorno,ride:fuente.ride}
   // Sólo despachar por calzada ya recorrida. Si el carril está ocupado
   // se reintenta después, sin colocar el coche encima del tráfico.
   for(let d=segunda?55:32;d<78;d+=4){
@@ -43,7 +47,7 @@ export function rutaPolicial(p,cabeAuto,despejado){
    if(fin-s<(segunda?42:22))break
    pose(s,q)
    if(Math.hypot(q.x-p.x,q.z-p.z)>=22&&libre(q,q)){
-    q.seguimiento={serie,s,apoyo:segunda,meta:fin,v:Math.min(12,Math.abs(p.v)),vision:0,sondeo:0,parado:0}
+    q.seguimiento={serie,s,apoyo:segunda,margen:lado?5:FILA[Math.min(FILA.length-1,+puesto)],lado,desvio:0,meta:fin,v:Math.min(12,Math.abs(p.v)),vision:0,sondeo:0,parado:0}
     return q
    }
    if(s===ruta[0].s)break
@@ -51,7 +55,7 @@ export function rutaPolicial(p,cabeAuto,despejado){
   return null
  }
  const muestra={}
- function avanzar(q,dt,estrellas,radio){
+ function avanzar(q,dt,tope,radio){
   const r=q.seguimiento
   if(r.serie!==serie||r.s<ruta[0].s){r.ve=false;r.v=0;return false}
   const distancia=Math.hypot(q.x-p.x,q.z-p.z)
@@ -67,15 +71,17 @@ export function rutaPolicial(p,cabeAuto,despejado){
   // Si se pierde de vista al jugador sólo se conoce la última posición
   // comunicada. Se puede retomar contacto al doblar la misma esquina.
   const v=p.seat&&contacto?Math.abs(p.v):0
-  const margen=r.apoyo?17:contacto?7:1
+  const margen=contacto||r.apoyo?r.margen:1
   const hueco=r.meta-r.s-margen
-  let objetivo=Math.min(19+estrellas*1.5,v+.9*(hueco-.5*v))
+  let objetivo=Math.min(tope,v+.9*(hueco-.5*v))
   r.sondeo-=dt
   if(r.sondeo<=0){
    r.sondeo=.15
    r.limite=Infinity
+   // Abrirse al costado sólo si cabe; si no, volver a la fila.
+   if(r.lado){pose(Math.min(r.s+3,ruta.at(-1).s),muestra,r.lado);r.meta2=libre(q,muestra)?r.lado:0}
    for(let d=2;d<=Math.min(hueco,6+r.v*r.v/16);d+=3){
-    pose(r.s+d,muestra)
+    pose(r.s+d,muestra,r.desvio)
     if(!libre(q,muestra)){
      r.limite=Math.sqrt(16*Math.max(0,d-3))
      break
@@ -86,10 +92,11 @@ export function rutaPolicial(p,cabeAuto,despejado){
   objetivo=Math.max(0,Math.min(objetivo,r.limite,Math.sqrt(16*Math.max(0,hueco))))
   r.v=Math.max(r.v-9*dt,Math.min(objetivo,r.v+4.8*dt))
   // Revalidar el barrido incluso entre sondeos, también en cuadros largos.
+  if(r.lado&&r.v>1)r.desvio+=Math.max(-1.6*dt,Math.min(1.6*dt,(r.meta2||0)-r.desvio))
   let paso=Math.min(r.v*dt,hueco)
   while(paso>0){
    const ds=Math.min(.65,paso)
-   pose(r.s+ds,muestra)
+   pose(r.s+ds,muestra,r.desvio)
    if(!libre(q,muestra)){r.v=0;break}
    Object.assign(q,muestra)
    paso-=ds;r.s+=ds

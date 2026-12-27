@@ -13,6 +13,8 @@ import {sueloDePie,lista as personajes} from './personajes.js'
 const ALCANCE=34
 // Segundos en el piso tras un atropello y lo que tarda en pararse.
 const TENDIDO=1.9,ALZAR=1.1
+// Segundos que el francotirador apunta con el láser antes de disparar.
+const APUNTA=1.7
 const {sin,cos,atan2,min,max,abs,exp,sqrt,PI}=Math
 const paso=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
 const envolver=a=>atan2(sin(a),cos(a))
@@ -168,6 +170,30 @@ export function enemigos({T,scene,p,altura,salud,alDisparar,alGolpear,despejado=
   return MATONES[n%MATONES.length]
  }
  const linea=new T.LineBasicMaterial({color:0xffb08a,transparent:true,opacity:.9})
+ // Láser del francotirador: una línea por tirador, con los extremos reescritos en cada cuadro.
+ let rojo=null
+ function laser(e){
+  if(e.laser)return e.laser
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.BufferAttribute(new Float32Array(6),3).setUsage(T.DynamicDrawUsage))
+  rojo??=new T.LineBasicMaterial({color:0xff1a1a,transparent:true,opacity:.75})
+  e.laser=new T.Line(g,rojo);e.laser.frustumCulled=false;scene.add(e.laser)
+  return e.laser
+ }
+ // Casco y chaleco negros del GOES sobre los huesos del policía. Comparten geometrías y material.
+ let prendas=null
+ function equipar(av){
+  const h=huesos(av)
+  if(!h||!av.medidas)return
+  if(!av.tactico){
+   prendas??={casco:new T.SphereGeometry(.142,14,8,0,PI*2,0,PI*.56),peto:new T.BoxGeometry(.36,.36,.29),tela:new T.MeshStandardMaterial({color:0x15181b,roughness:.85})}
+   const casco=new T.Mesh(prendas.casco,prendas.tela),peto=new T.Mesh(prendas.peto,prendas.tela)
+   casco.position.y=.085;peto.position.y=.04
+   h.cabeza.add(casco);h.torso.add(peto);av.tactico=[casco,peto]
+  }
+  for(const m of av.tactico)m.visible=true
+  av.vestido=true
+ }
  const v=new T.Vector3()
  const alto=e=>e.av.medidas?.coronilla??1.75
  const piso=(x,z)=>sueloDePie(altura,x,z)
@@ -202,6 +228,8 @@ export function enemigos({T,scene,p,altura,salud,alDisparar,alGolpear,despejado=
   e.ve=false;e.revisar=0;e.rastroX=p.x;e.rastroZ=p.z;e.esquiva=0;e.herido=0;e.cobertura=null
   e.vel=0;e.tor=0;e.giro=null;e.salir=null;e.empuje=null;e.atasco=0;e.mejor=Infinity
   if(e.av.raiz)e.av.raiz.rotation.x=0
+  e.mira=0
+  if(e.laser)e.laser.visible=false
   if(!si){e.av.actualizar(0,{visible:false});e.tag.visible=false}
  }
  const vivo=e=>e.activo&&e.vida>0
@@ -385,17 +413,40 @@ export function enemigos({T,scene,p,altura,salud,alDisparar,alGolpear,despejado=
   if(e.policia&&!e.esquiva){e.lado=-e.lado;e.esquiva=.65;cubrir(e,d)}
   e.ataque=0;alDisparar?.(e.x,e.z,e.arma.id)
   const prob=Math.max(.1,.48-d*.012)*(p.seat?.5:1)*(e.precision??1)
+  tirar(e,suelo,prob)
+ }
+ // Un tiro desde el arma de un agente o, con `boca`, desde la torreta o la moto que lo lleva.
+ function tirar(e,suelo,prob,boca){
   const acierto=Math.random()<prob,fallo=acierto?0:(Math.random()-.5)*2.4
   const tx=p.x+fallo,ty=(objetivoY?.()??piso(p.x,p.z)+(p.seat?.9:1.2))+(acierto?0:Math.random()),tz=p.z+fallo
   // Desde la boca del arma que tiene en la mano, o a la altura del hombro.
-  const arma=e.av.raiz?.getObjectByName?.('Equipo en tercera persona')
-  if(arma?.visible)arma.getWorldPosition(v)
+  const arma=!boca&&e.av?.raiz?.getObjectByName?.('Equipo en tercera persona')
+  if(boca)v.set(boca.x,boca.y,boca.z)
+  else if(arma?.visible)arma.getWorldPosition(v)
   else v.set(e.x+sin(e.a)*.4,suelo+(e.av.medidas?.hombro??1.42),e.z-cos(e.a)*.4)
-  const L=Math.hypot(tx-v.x,ty-v.y,tz-v.z)||1,boca=e.arma.clase===2?.5:.2
-  trazo(v.x+(tx-v.x)/L*boca,v.y+(ty-v.y)/L*boca,v.z+(tz-v.z)/L*boca,tx,ty,tz)
+  const L=Math.hypot(tx-v.x,ty-v.y,tz-v.z)||1,largo=e.arma.clase===2?.5:.2
+  trazo(v.x+(tx-v.x)/L*largo,v.y+(ty-v.y)/L*largo,v.z+(tz-v.z)/L*largo,tx,ty,tz)
   if(acierto)salud.dañar(e.arma.daño*.25,tr('Te dio {nombre}',{nombre:e.nombre}))
  }
 
+ // Apunta con el láser a la vista. Moverse le baja el tino y esconderse lo hace empezar de nuevo.
+ let ppx=p.x,ppz=p.z,rapidez=0
+ function acechar(e,dt,suelo){
+  const l=laser(e)
+  if(!e.ve||salud.muerto||!(e.dispara?.()??true)){e.mira=0;l.visible=false;return}
+  e.mira+=dt
+  const P=l.geometry.attributes.position,y=(objetivoY?.()??piso(p.x,p.z)+1.2)
+  P.setXYZ(0,e.x+sin(e.a+e.tor)*.6,suelo+(e.av.medidas?.hombro??1.42),e.z-cos(e.a+e.tor)*.6)
+  P.setXYZ(1,p.x,y,p.z);P.needsUpdate=true
+  // Parpadea justo antes del tiro.
+  l.visible=e.mira<APUNTA*.7||Math.floor(e.mira*14)%2===0
+  if(e.mira<APUNTA)return
+  observar(e)
+  e.mira=-1.2-Math.random()*.8;l.visible=false
+  if(!e.ve)return
+  e.ataque=0;alDisparar?.(e.x,e.z,e.arma.id)
+  tirar(e,suelo,min(.95,(rapidez<1.2?.92:rapidez<3?.6:.34)*(e.precision??1)))
+ }
  // Alternar las consultas de visión. La cadencia limita el coste en reposo
  // y el tiro vuelve a comprobar la cobertura en el cuadro exacto.
  let cursor=0
@@ -404,11 +455,13 @@ export function enemigos({T,scene,p,altura,salud,alDisparar,alGolpear,despejado=
   if(e.ve){e.rastroX=p.x;e.rastroZ=p.z}
   e.revisar=.22
  }
+ const alcance=e=>e.alcance??ALCANCE
  function actualizar(dt){
+  if(dt>0){rapidez+=(Math.hypot(p.x-ppx,p.z-ppz)/dt-rapidez)*min(1,dt*6);ppx=p.x;ppz=p.z}
   for(let i=0;i<lista.length;i++){
    cursor=(cursor+1)%lista.length
    const e=lista[cursor]
-   if(vivo(e)&&!e.salir&&e.revisar<=0&&Math.hypot(p.x-e.x,p.z-e.z)<(e.policia?75:ALCANCE)){
+   if(vivo(e)&&!e.salir&&e.revisar<=0&&Math.hypot(p.x-e.x,p.z-e.z)<(e.policia?max(75,alcance(e)):ALCANCE)){
     observar(e);break
    }
   }
@@ -433,22 +486,25 @@ export function enemigos({T,scene,p,altura,salud,alDisparar,alGolpear,despejado=
    if(e.vida>0&&!e.tumbo){
     if(e.ataque>=0){e.ataque+=dt/Math.max(e.arma.cadencia,.08);if(e.ataque>=1)e.ataque=-1}
     e.revisar-=dt;e.herido=max(0,e.herido-dt)
-    if(d>=(e.policia?75:ALCANCE))e.ve=false
+    if(d>=(e.policia?max(75,alcance(e)):ALCANCE))e.ve=false
     const rx=e.ve?dx:e.rastroX-e.x,rz=e.ve?dz:e.rastroZ-e.z
     perseguir(e,dt,Math.hypot(rx,rz)||1e-3,rx,rz)
     orientar(e,dt,atan2(rx,-rz))
-    if(e.ve&&d<ALCANCE&&!salud.muerto&&!e.salir&&(e.dispara?.()??true)&&(e.espera-=dt)<=0){
+    if(e.franco)acechar(e,dt,suelo)
+    else if(e.ve&&d<ALCANCE&&!salud.muerto&&!e.salir&&(e.dispara?.()??true)&&(e.espera-=dt)<=0){
      observar(e)
      if(e.ve)disparar(e,d,suelo)
     }
-   }else if(!e.vida)e.caida=Math.min(1,e.caida+dt*2)
+   }else if(e.laser)e.laser.visible=false
+   if(!e.vida)e.caida=Math.min(1,e.caida+dt*2)
    const c=e.tumbo
    e.tag.visible=e.vida>0&&(!e.policia||e.ve)
    e.tag.position.set(e.x,suelo+alto(e)+.55,e.z)
+   if(e.tactico&&!e.av.vestido)equipar(e.av)
    // Tendido y quieto: la pose ya no cambia.
    if(c?.quieto)continue
    e.av.actualizar(dt,{x:e.x,y:suelo,z:e.z,a:c?e.a+c.giro*paso(c.t/.4):e.a,visible:true,velocidad:c?0:e.vel,salto:0,vertical:0,
-    ataque:c?-1:e.ataque,arma:c?0:e.arma.clase,modelo:e.modelo,apuntar:!c&&!e.salir&&e.ve&&d<ALCANCE,pitch:0,combo:0})
+    ataque:c?-1:e.ataque,arma:c?0:e.arma.clase,modelo:e.modelo,apuntar:!c&&!e.salir&&e.ve&&d<alcance(e),pitch:0,combo:0})
    if(c)posarCaida(e.av,c,min(.1,dt),suelo,piso)
    else{
     if(e.av.raiz)e.av.raiz.rotation.x=0
@@ -465,6 +521,8 @@ export function enemigos({T,scene,p,altura,salud,alDisparar,alGolpear,despejado=
   const i=lista.indexOf(e)
   if(i<0)return
   activar(e,false)
+  if(e.laser){scene.remove(e.laser);e.laser.geometry.dispose();e.laser=null}
+  if(e.av.vestido){for(const m of e.av.tactico)m.visible=false;e.av.vestido=false}
   if(e.av.raiz){
    scene.remove(e.av.raiz)
    if(!reserva.has(e.persona))reserva.set(e.persona,[])
@@ -473,5 +531,5 @@ export function enemigos({T,scene,p,altura,salud,alDisparar,alGolpear,despejado=
   scene.remove(e.tag);e.tag.material.map.dispose();e.tag.material.dispose()
   lista.splice(i,1)
  }
- return {crear,activar,tocar,golpear,actualizar,vivo,lista,quitar}
+ return {crear,activar,tocar,golpear,actualizar,vivo,lista,quitar,tirar}
 }

@@ -282,9 +282,9 @@ function build(spec,paint,buildId){
  const r=real?real.ejes[1]:moto?(scooter?.25:trail?.343:.305):city?.339:.36,half=real?real.ejes[3]:moto?.655:.54
  const steel=mat(0x464d54),rubber=mat(0x17191e),seat=mat(0x302e31),body=mat(paint)
  const bright=mat(0xbcc4c7,.43),red=mat(0xc92622),lamp=mat(0xffebba),denim=mat(delivery?0x253b58:0x303442)
- const jacket=mat(delivery?0xff412e:[0xe0a54f,0x256575,0,0x954445,0x41536a,0x9c744c,0x54705e][buildId%7])
+ const jacket=mat(spec.chaqueta??(delivery?0xff412e:[0xe0a54f,0x256575,0,0x954445,0x41536a,0x9c744c,0x54705e][buildId%7]))
  const skin=mat([0xaf7150,0x9d6246,0xb97751,0xd99a71,0x73442b,0xbf7d54,0xd69a78,0x884d30][buildId%8])
- const helmet=mat(delivery?0x38393e:classic?0xeadcc3:0x28323b,.37)
+ const helmet=mat(spec.casco??(delivery?0x38393e:classic?0xeadcc3:0x28323b),.37)
  let parent=root
  function mesh(g,m,x=0,y=0,z=0){
   const o=new T.Mesh(g,m);o.position.set(x,y,z);parent.add(o);return o
@@ -648,6 +648,16 @@ export function monturaAjena(id){
  const spec=modelos[id];if(!spec)return null
  const obj=build(spec,spec.color,id),real=obj.userData.real,mitad=real?datosAuto(real).ejes[3]:spec.tipo==='bike'?.54:.655
  const q={ride:true,ajena:true,tipo:spec.tipo,pendiente:real,color:spec.color,tomado:true,obj,dimensiones:{x:.05,z:-mitad,w:mitad},x:0,z:0,a:0,nivel:0,marcha:0}
+ obj.visible=false;scene.add(obj);ajenas.push(q)
+ return q
+}
+// Moto de la Policía con su agente: blanca, chaleco reflectivo y dos balizas atrás.
+const MOTO_POLICIA={nombre:'Moto de la Policía',tipo:'moto',color:0xf2f4f1,carga:false,forma:'trail',malla:'xr150',chaqueta:0xb9dc2a,casco:0xf2f4f1}
+export function motoPolicia(){
+ const obj=build(MOTO_POLICIA,MOTO_POLICIA.color,1),real=obj.userData.real,mitad=real?datosAuto(real).ejes[3]:.655
+ const q={ride:true,ajena:true,tipo:'moto',pendiente:real,color:MOTO_POLICIA.color,tomado:true,obj,dimensiones:{x:.05,z:-mitad,w:mitad},x:0,z:0,a:0,nivel:0,marcha:0}
+ const luz=(x,color)=>{const m=new T.Mesh(new T.BoxGeometry(.1,.09,.07),new T.MeshBasicMaterial({color}));m.position.set(x,1.12,.72);obj.add(m);return m}
+ obj.userData.roja=luz(-.12,0xff2020);obj.userData.azul=luz(.12,0x2050ff)
  obj.visible=false;scene.add(obj);ajenas.push(q)
  return q
 }

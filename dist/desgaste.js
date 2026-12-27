@@ -25,6 +25,9 @@ function secciones([ancho, cintura, alto, frente, techoFrente, atras, techoAtras
   ]
 }
 const volumenes = perfiles.map(secciones)
+// Un solo bloque para lo que no es un carro: medio ancho, alto y medio largo.
+export const cajaBlanco = (ancho, alto, largo) => [[[1, 0, 0, ancho], [-1, 0, 0, ancho],
+  [0, 1, 0, alto], [0, -1, 0, 0], [0, 0, 1, largo], [0, 0, -1, largo]]]
 
 const parametros = `
   varying vec3 desgastePos;
@@ -309,7 +312,8 @@ export function desgaste(T, scene, otros = []) {
     let estado = heridos.get(c)
     if (estado && c.salud >= 100) { retirar(c, estado); estado = undefined }
     const salud = c.salud ?? 100
-    c.salud = max(0, salud - daño)
+    // La tanqueta aguanta más y la moto menos (policia.js).
+    c.salud = max(0, salud - daño * (c.fragilidad ?? 1))
     if (salud > 0 && c.salud === 0) {
       c.desplazado = true
       c.marcha = 0
@@ -350,7 +354,7 @@ export function desgaste(T, scene, otros = []) {
     for (const lista of listas) for (const c of lista) {
       if (c === ignorar || !c.obj.visible || c.x < x0 || c.x > x1 || c.z < z0 || c.z > z1) continue
       llevarALocal(c, x, y, z, tx, ty, tz)
-      for (const planos of volumenes[c.sport ? 3 : c.id ?? 0]) {
+      for (const planos of c.volumen ?? volumenes[c.sport ? 3 : c.id ?? 0]) {
         const f = cortar(planos, radio)
         if (f >= t) continue
         t = f

@@ -34,7 +34,7 @@ import {cine,lentePara,acercarLente,toma,rezago,brazo} from './lente.js'
 import {actualizarTramos,materialTela} from './tramos.js'
 import {anticiparExcavacion} from './desniveles.js'
 import {primero,entradaCilindro,libre as tramoLibre} from './impactos.js'
-import {vida,bajarConductor,tocarPeaton,alarmaPeatones} from './vida.js'
+import {vida,bajarConductor,tocarPeaton,alarmaPeatones,hayTestigo} from './vida.js'
 import {perros} from './perros.js'
 import {deportistas} from './deportistas.js'
 import {desgaste} from './desgaste.js'
@@ -71,7 +71,7 @@ import {multijugador} from './multijugador.js'
 import {enemigos} from './enemigos.js'
 import {sonidos} from './sonidos.js'
 import {tableroTM} from './tableroBus.js'
-import {policia} from './policia.js'
+import {policia,DIFICULTAD} from './policia.js'
 import {precargaGeometria} from './precargaGeometria.js'
 import {plan} from './planificador.js'
 import {calentarFuentes} from './fuentes.js'
@@ -591,13 +591,31 @@ const ruidos=sonidos({mobile,piso,distanciaCalle:(x,z)=>calleCercana(x,z)[0],con
 // Nada suena antes del primer toque: se baja al entrar, no mientras se espera.
 let silenciado=probar
 try{silenciado||=localStorage.getItem('bogotown.sonido')==='off'}catch{}
+// Qué tan brava es la Policía (policia.js). ?policia=brava manda sobre lo guardado.
+const clavePolicia='bogotown.policia'
+let modoPolicia='normal'
+try{const v=localStorage.getItem(clavePolicia);if(v in DIFICULTAD)modoPolicia=v}catch{}
+if(opciones.get('policia') in DIFICULTAD)modoPolicia=opciones.get('policia')
+// Alguien que vea al jugador: gente a pie o el conductor de un carro cercano.
+function testigo(radio=34){
+ if(hayTestigo(p.x,p.z,radio))return true
+ for(const q of traffic)if(q!==p.seat&&hypot(q.x-p.x,q.z-p.z)<radio&&ocupado(q))return true
+ return false
+}
+// La gente se aparta del jugador; desde tres estrellas los carros cercanos también aceleran para irse.
+function asustar(radio,estrellas=0){
+ alarmaPeatones(p.x,p.z,radio);ciclo.susto(p.x,p.z)
+ if(estrellas<3)return
+ for(const q of traffic)if(q!==p.seat&&hypot(q.x-p.x,q.z-p.z)<radio&&ocupado(q))q.huye=p.movilidad.reloj+3
+}
+let relojArma=0
 const jugadorSalud=salud({hud:$('#hud'),say,p,alMorir:()=>{mision.fallar(tr('Misión fallida'));camello.fallar();volver()}})
 const malos=enemigos({T,scene,p,altura,salud:jugadorSalud,despejado,objetivoY,
  alDisparar:(x,z,id)=>{ruidos.disparo(id,{x,z});alarma(x,z)},
  alGolpear:(e,muerto,primera)=>{if(e.policia)ley.crimen(muerto?'bajaPolicia':primera?'policia':'herida')}})
 p.movilidad.armados=malos.lista
 const ley=policia({T,scene,p,altura,say,hud:$('#hud'),salud:jugadorSalud,enemigos:malos,ruidos,
- despejado,accesible,alCapturar:()=>{mision.fallar(tr('Te capturaron'));camello.fallar();volver()},armado:()=>jugador.estado.arma>0})
+ despejado,accesible,dificultad:()=>modoPolicia,testigo,asustar,alCapturar:()=>{mision.fallar(tr('Te capturaron'));camello.fallar();volver()},armado:()=>jugador.estado.arma>0})
 const mision=misiones({T,scene,p,altura,say,hud:$('#hud'),gente,alCompletar:id=>uso.encargo(id)})
 const camello=trabajos({T,scene,p,altura,say,hud:$('#hud'),gente,paradas:paradasCiudad,ocupado:()=>mision.activa,buscado:()=>ley.estrellas})
 const red=multijugador({T,scene,p,altura,piso,say,hud:$('#hud'),salud:jugadorSalud,sonar:(id,pos)=>{ruidos.disparo(id,pos);alarma(pos.x,pos.z)},liberar:stop,
@@ -804,6 +822,11 @@ selector('ciclovia',modoCiclovia,{real:tr('Domingos y festivos, de 7 a. m. a 2 p
  modoCiclovia=v
  try{localStorage.setItem(claveCiclovia,v)}catch{}
  ciclo.modo(v)
+})
+selector('policia',modoPolicia,{tranquila:tr('Menos policías y se rinden rápido.'),normal:tr('Cada estrella trae más unidades y cuesta más perderlas.'),
+ brava:tr('Llegan más, apuntan mejor y casi no se rinden.')},v=>{
+ modoPolicia=v
+ try{localStorage.setItem(clavePolicia,v)}catch{}
 })
 navigator.getBattery?.().then(b=>{
  const leer=()=>{conBateria=!b.charging;aplicarAhorro()}
@@ -1321,7 +1344,7 @@ function tick(now){
    scene.userData.vidaZonaG?.(dt)
    gente.actualizar(dt,now)
   }
-  if(cargaInicial.hidden){mision.actualizar(dt,now);camello.actualizar(dt,now);jugadorSalud.actualizar(dt);malos.actualizar(dt);ley.actualizar(dt,(jugador.estado.velocidad||0)<.5);mecanica.actualizar();if(!quieta)hogar.actualizar(dt);red.actualizar(dt,jugador.estado)}
+  if(cargaInicial.hidden){mision.actualizar(dt,now);camello.actualizar(dt,now);jugadorSalud.actualizar(dt);malos.actualizar(dt);if(jugador.estado.arma>0&&!p.seat&&(relojArma-=dt)<=0){relojArma=1;asustar(9)}ley.actualizar(dt,(jugador.estado.velocidad||0)<.5);mecanica.actualizar();if(!quieta)hogar.actualizar(dt);red.actualizar(dt,jugador.estado)}
   fachadas.actualizar({x:p.x,z:p.z,vx:p.v*sin(p.a),vz:-p.v*cos(p.a),dx:sin(p.a+p.aim),dz:-cos(p.a+p.aim)})
   if(now-uiTime>90){
    const volando=p.seat?.avion

@@ -1094,6 +1094,15 @@ export function alarmaPeatones(x,z,radio=38){
  }
  return oido
 }
+// ¿Alguien en pie que pueda contar lo que pasó?
+export function hayTestigo(x,z,radio){
+ for(const q of visibles){
+  if(!q.g?.visible||q.reaccion?.caida)continue
+  const dx=q.g.position.x-x,dz=q.g.position.z-z
+  if(dx*dx+dz*dz<radio*radio)return true
+ }
+ return false
+}
 function huir(q,a,dt){
  const t=1-abs(1-q.f)
  const f=a.signo>0?t:2-t,fin=a.signo>0?1:2
