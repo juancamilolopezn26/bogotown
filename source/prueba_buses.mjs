@@ -16,7 +16,8 @@ const {abs,sin,cos}=Math
 
 await prepararAutos()
 const {traffic,cars,moveTraffic,ampliar}=prueba(false)
-const buses=traffic.filter(q=>q.bus)
+// La chiva también es bus, pero no del SITP (prueba_criollos).
+const buses=traffic.filter(q=>q.bus&&!q.criollo)
 const colores={zonal:0x00658e,dual:0xe31837,alimentador:0x196939}
 assert.ok(buses.length>=3&&buses.length<=traffic.length/10,'Pocos buses: uno por cada diez a veinte vehículos')
 for(const q of buses){

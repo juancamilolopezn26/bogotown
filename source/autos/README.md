@@ -251,6 +251,7 @@ node source/comprimir.mjs dist/autos
 uv run -q --with numba,numpy,pillow python -I source/autos/mirar.py salida.jpg chiva tono=c8202c 320,2,12,1.8,0
 ```
 
+- Una clave nueva cambia el largo de la tabla: `medio.mjs` ya no reconoce los niveles anteriores y hay que correrlo sin claves.
 - La pieza `persona` son las piernas de quien maneja a la vista (`personaReal` en `cars.js` las une al conductor).
 - `triciclo` en la ficha: la rueda delantera va en x=0 y gira sobre su eje.
 - Los bombillos de la chiva son luces de tipo 4 y 5, como las balizas, y los prende la rumba (`dist/rumba.js`).
