@@ -15,5 +15,8 @@
 //  acabar    (ctx,logrado) al terminar o cancelar
 // ctx: {T,scene,p,altura,say,gente,piso,viajar,hora,ponerHora,datos}. datos es de cada intento; hora() y ponerHora(h)
 // leen y cambian la hora del día (0 a 23,5).
+import {encargosBarrio} from './encargosBarrio.js'
+
 export const encargos=[
+ ...encargosBarrio
 ]

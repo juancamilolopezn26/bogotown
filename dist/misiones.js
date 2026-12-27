@@ -260,7 +260,11 @@ export function misiones({T,scene,p,altura,say,hud,gente:personas,entorno,alComp
   if(!actual){pintar();return}
   const s=actual.pasos[paso]
   const k=1+.12*Math.sin(now/260)
-  for(const g of metas){g.userData.aro.scale.set(k,k,k);g.userData.columna.material.opacity=.2+.1*Math.sin(now/400)}
+  // Al llegar, la columna se desvanece para no tapar el carro ni la calle: queda el aro.
+  for(const g of metas){
+   g.userData.aro.scale.set(k,k,k)
+   g.userData.columna.material.opacity=(.2+.1*Math.sin(now/400))*Math.max(.1,Math.min(1,(Math.hypot(g.position.x-p.x,g.position.z-p.z)-6)/24))
+  }
   if(actual.limite){total-=dt;if(total<=0)return cancelar(tr('Se acabó el tiempo. Vuelve donde {nombre} para reintentar.',{nombre:actual.personaje.nombre}))}
   let dist=null
   // Solo se exige carro después del paso en que se consigue

@@ -41,7 +41,7 @@ Do not run `--todo` or loop over `prueba_*.mjs`: they repeat what did not change
 | TransMilenio | files with `TM` in the name |
 | El Dorado airport | `elDorado*.js` |
 | Plane | `avioneta.js` |
-| Missions, jobs, money and police | `misiones.js`, `trabajos.js`, `arsenal.js`, `economia.js`, `policia.js` |
+| Missions, jobs, money and police | `misiones.js`, `encargos.js` (missions with their own rules), `encargosBarrio.js`, `trabajos.js`, `arsenal.js`, `economia.js`, `policia.js` |
 | Map and destinations | `mapa.js`, `urbana.js`, `aparicion.js` |
 | Multiplayer | `multijugador.js`, `figurasSala.js` (players without a full character) and `servidor/` |
 | Languages | `idioma.js`, `ingles.js` |

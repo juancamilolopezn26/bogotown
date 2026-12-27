@@ -840,7 +840,8 @@ function ponerHora(h){
 function aplicarHora(){
  clearTimeout(esperaHora)
  const h=horaControl.valueAsNumber
- if(h===horaLocal)return
+ // El control va de media en media hora: si nadie lo movió, la hora queda como estaba.
+ if(h===Math.round(horaLocal*2)/2)return
  ponerHora(h)
  if(paused)draw(null,null,avioneta)
 }
@@ -1163,8 +1164,8 @@ function cam(dt){
   // El cuadro añade el MDT en la posición de la cámara. Sobre un tablero
   // anclar la vista al carro, no al terreno varios metros detrás de él.
   const peso=clamp(piso.offset/.65,0,1)
-  // El furgón de la ambulancia tapa la vía desde la cámara de un carro: va más alta, más atrás y mira más adelante.
-  const bus=p.seat.tm||p.seat.bus,furgon=p.seat.real==='ambulancia'
+  // Un furgón alto tapa la vía desde la cámara de un carro: va más alta, más atrás y mira más adelante.
+  const bus=p.seat.tm||p.seat.bus,furgon=ALTOS.has(p.seat.real)
   if(hood){
    // ojo: la cabina del intermunicipal tiene tablero y timón, y se mira desde los ojos del conductor.
    const ojo=p.seat.bus?.ojo,lado=ojo?ojo[0]:-.32,f=ojo?-ojo[2]:p.seat.tm?9.3:p.seat.bus?p.seat.bus.puerta+.65:0
@@ -1191,6 +1192,7 @@ function cam(dt){
  }
 }
 const sigue=rezago(),detras=brazo()
+const ALTOS=new Set(['ambulancia','nhr','ducato','sprinter'])
 const formatoAltura=new Intl.NumberFormat(region),coma=region==='es-CO'?',':'.'
 function informar(id,texto){
  const nodo=$(id)

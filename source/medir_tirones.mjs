@@ -57,7 +57,7 @@ const censo=num('censo',sin.length?1:0)||sin.length>0
 const SISTEMAS={
  trafico:['cars.js','transito.js','rodantes.js','autosReales.js','parqueados.js','rides.js','policia.js','desgaste.js','enemigos.js','multijugador.js'],
  transmilenio:['transmilenio.js','articulado.js','operacionTM.js','loteTM.js','redTM.js','estacionesTM.js','infraestructuraTM.js','carrilTM.js','refugioTM.js','museoTM.js','estacion69.js','estacionUsaquen.js','portalVial.js'],
- peatones:['vida.js','personajes.js','modelosPersonas.js','protagonista.js','misiones.js'],
+ peatones:['vida.js','personajes.js','modelosPersonas.js','protagonista.js','misiones.js','encargos.js','encargosBarrio.js'],
  vidaCalle:['perros.js','bebes.js','deportistas.js','vendedores.js','centroVida.js'],
  arbolado:['arborizacion.js','vegetacion.js'],
  fondo:['cerros.js','perfilUrbano.js'],
