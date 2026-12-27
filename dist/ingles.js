@@ -825,6 +825,7 @@ export default {
  "Vuelve al carril de TransMilenio":"Get back in the TransMilenio lane",
  "Espera: hay otro bus en la parada":"Wait: another bus is at the stop",
  "Espera: está pasando la ciclovía":"Wait: people are crossing on the ciclovía",
+ "De vuelta en el carril":"Back in the lane",
  "Frena dentro del marco amarillo":"Stop inside the yellow frame",
  "Sigue por el carril hasta la estación":"Follow the lane to the station",
  "Adelante · {n} m":"Forward · {n} m",

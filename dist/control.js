@@ -243,9 +243,10 @@ export function step(dt,f,s,brake,run,piso,marcha){
   if(c.salud===0){f=0;brake=true}
   // Turno de TransMilenio: con las puertas abiertas el bus no anda, y acelerar pide cerrarlas.
   else if(c.servicio){
+   c.pide=f
    c.brusco||=brake&&abs(p.v)>5&&!(c.p>0)
    if(c.p>0||c.fijo){c.arranca=f>.2;f=s=0;brake=true}
-   else if(!s&&c.guia)s=c.guia(p,f)
+   else if(!s&&c.guia){s=c.guia(p,f);if(p.v>5&&p.v>c.tope)f=min(f,p.v>c.tope+1?-.8:0)}
    // En los cruces de la ciclovía el bus se detiene solo mientras pasa la gente, si todavía alcanza a frenar.
    if(c.cede<p.v*p.v/12+1.2&&c.cede>p.v*p.v/26-.6&&p.v>=0&&!(c.p>0)){f=min(f,0);brake=true}
   }

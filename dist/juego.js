@@ -1197,8 +1197,11 @@ function cam(dt){
    const entera=d
    d=detras.medir(d,(r,g)=>piso.bloqueaCamara(p.x-r*sin(a+g),p.z+r*cos(a+g),.12),dt)
    let y=clamp((plano?plano.y:bus?6.4:furgon?5.4:p.seat.ride?2.63:3.12)-p.pitch*(plano?8:6.1)-(p.empuje||0)*.011,plano?.8:1.15,bus?9:furgon?8:5.82)+(1-d/entera)*1.1+(bus||furgon?0:1.35*detras.alzar(r=>tocaVehiculo(p.x-r*sin(a),p.z+r*cos(a),.3,p.seat,p.seat.nivel||0),entera,dt))
+   // En los túneles y deprimidos de la troncal la cámara baja y mira más lejos: arriba está la losa.
+   const hondo=p.seat.tm?clamp((-1.5-piso.offset)/2.5,0,1):0
+   y+=hondo*(min(y,4.05)-y)
    camera.position.set(p.x-d*sin(a),y+piso.offset+piso.apoyoAuto,p.z+d*cos(a))
-   const frente=plano?4:furgon?5.5:2.5,ax=p.x+sin(a)*frente,az=p.z-cos(a)*frente
+   const frente=(plano?4:furgon?5.5:2.5)+hondo*22,ax=p.x+sin(a)*frente,az=p.z-cos(a)*frente
    const base=altura(camera.position.x,camera.position.z)
    const ajuste=peso?peso*(altura(p.x,p.z)-base):0
    camera.position.y+=ajuste

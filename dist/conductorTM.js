@@ -2,17 +2,19 @@
 // toma una de las rutas que de verdad pasan por ahí y hay que parar en sus estaciones, arrimar al andén, esperar a que
 // la gente baje y suba, y seguir. En el camino pasan cosas (eventosTM.js) y al final pagan según el servicio.
 // Las estaciones, las paradas y los pasajeros son los de la flota: aquí solo se decide cuándo abren las puertas.
-import {desvio,muestra,posar,proyectar} from './marchaTM.js'
+import {cajas,desvio,muestra,posar,proyectar} from './marchaTM.js'
 import {PARADAS,RANGOS,calidadArrimo,elegirRuta,estrellasDe,liquidar,pagaParada,plazo,rangoDe} from './turnoTM.js'
 import {esNoche,programa} from './peligroTM.js'
 import {panelTM,marcaTM} from './panelTM.js'
 import {eventosTM} from './eventosTM.js'
 import {esperaPaso} from './calzadaCerrada.js'
+import {ocupaTroncal} from './espacio.js'
+import {apartar} from './choques.js'
 import {puntoMini} from './personajes.js'
 import {arsenal,pesos} from './arsenal.js'
 import {segun} from './leyendas.js'
 import {tr} from './idioma.js'
-const {abs,atan2,cos,exp,floor,hypot,max,min,round,sin}=Math
+const {abs,atan2,cos,exp,floor,hypot,max,min,round,sin,sqrt}=Math
 const dif=(a,b)=>atan2(sin(a-b),cos(a-b)),limitar=(x,a,b)=>min(b,max(a,x))
 const CLAVE='bogotown.troncal',COLOR='#ffc93c',AMARILLO=0xffc93c,VERDE=0x4cd964
 const LEJOS=14
@@ -52,7 +54,7 @@ export function conductorTM(ctx){
   s={q,plan:e.paradas,i:0,fase:'ruta',base:-e.d,k:0,t:0,resta:0,lat:0,sep:0,rango,noche,animo:80,nota:'',notaT:0,
    pasa:programa(e.paradas.map(v=>v.peligro),noche),evento:null,cuando:0,
    paradas:0,propinas:0,pasajeros:0,hechas:0,aTiempo:0,perfectas:0,omitidas:0,heridos:0,defendidos:0,
-   fuera:0,desviado:0,brusco:0,bajan:0,suben:0,listo:0,suelto:false,error:0,fracaso:null,busca:0,desde:null,avance:0,hondo:0}
+   fuera:0,desviado:0,brusco:0,bajan:0,suben:0,listo:0,suelto:false,error:0,fracaso:null,busca:0,desde:null,avance:0,hondo:0,atasco:0,despeja:0}
   q.guia=guia;q.carril=carril;eventos.tomar(q);resumen=0
   salir(0,true)
   say(tr('Turno en la ruta {ruta} hacia {destino} · {n} paradas',{ruta:e.r.ruta||'TM',destino:e.r.destino,n:s.plan.length}))
@@ -118,10 +120,18 @@ export function conductorTM(ctx){
   q.d=pr[0];s.sep=sep;s.lat=pr[1]-desvio(r,q.d);s.k=s.base+q.d
  }
  // Ayuda al volante: sin tocar A ni D, el bus sigue su carril y se arrima solo a la estación.
- const mira=[0,0]
+ const mira=[0,0],curva=[[0,0],[0,0],[0,0],[0,0],[0,0]]
  function guia(p){
   if(!s||p.v<.6||s.sep>LEJOS/2)return 0
   const {q}=s
+  // Antes de una curva cerrada suelta el acelerador: a 50 no cabe un articulado en el retorno de la 80.
+  let tope=Infinity
+  for(let i=0;i<5;i++)muestra(q.r,q.d+12*i,curva[i])
+  for(let i=1;i<4;i++){
+   const a=curva[i-1],b=curva[i],c=curva[i+1],k=abs(dif(atan2(c[0]-b[0],b[1]-c[1]),atan2(b[0]-a[0],a[1]-b[1])))/12
+   if(k>.012)tope=min(tope,sqrt(max(20,2/k)+7*12*(i-1)))
+  }
+  q.tope=tope
   muestra(q.r,q.d+max(8.3,.9*p.v),mira)
   const e=dif(atan2(mira[0]-p.x,p.z-mira[1]),p.a)
   return abs(e)>.7?0:limitar(e*3.4,-1,1)
@@ -133,7 +143,21 @@ export function conductorTM(ctx){
   if(proyectar(q.r,x,z,max(0,q.d-22),min(q.r.largo,q.d+22),punto)>LEJOS)return false
   // Junto al andén el margen es corto para no meterse en la estación. Seguir derecho o volver al carril siempre se puede.
   const lat=abs(punto[1]-desvio(q.r,punto[0]))
-  return lat<(abs(s.falta)<70?.8:1.6)||lat<3.6&&lat<abs(s.lat)+.002
+  return lat<(abs(s.falta)<70?.8:2.4)||lat<3.6&&lat<abs(s.lat)+.002
+ }
+ // Atascado contra algo por fuera del carril: después de insistir tres segundos con el acelerador, el bus vuelve a su vía.
+ function rescatar(dt){
+  const {q}=s
+  s.atasco=q.pide>.2&&abs(p.v)<.3?s.atasco+dt:0
+  if(s.atasco>1.2)s.despeja=6
+  if((s.despeja-=dt)>0&&q.pide>.2&&p.v<4)apartar(q,dt)
+  if(s.atasco<3)return
+  s.atasco=1.5
+  posar(q.r,q.d,pose)
+  if(hypot(pose.x-p.x,pose.z-p.z)<.5&&abs(dif(pose.a,p.a))<.08)return
+  for(const [x,z,a,l] of cajas(pose))for(const t of [-1,-.5,0,.5,1])if(ocupaTroncal(x+t*l*sin(a),z-t*l*cos(a),1.3,q,q.nivel))return
+  p.x=q.x=pose.x;p.z=q.z=pose.z;p.a=q.a=pose.a;q.b=pose.b;p.v=q.v=0;s.atasco=0
+  say(tr('De vuelta en el carril'))
  }
  const enParada=()=>s.plan[s.i].parada.puesto
  const estorba=()=>{const b=enParada()?.bus;return b&&b!==s.q&&b.activo?b:null}
@@ -141,6 +165,7 @@ export function conductorTM(ctx){
  function ruta(dt){
   const {q}=s,v=s.plan[s.i],falta=v.k-s.k,sentado=p.seat===q
   s.falta=falta
+  if(sentado)rescatar(dt)
   // Otro bus en la misma parada: que se apure, y mientras tanto no corre el tiempo.
   const b=falta<90&&estorba()
   if(b&&b.p>5)b.p=5
@@ -233,7 +258,7 @@ export function conductorTM(ctx){
   if(!s)return
   const {q}=s
   if(s.fracaso)return terminar(s.fracaso,false)
-  if(ley.estrellas>1)return terminar(tr('¡Con la policía encima se acabó el turno!'),false)
+  if(ley.estrellas>2)return terminar(tr('¡Con la policía encima se acabó el turno!'),false)
   if(ocupado())return terminar(tr('Dejaste el turno por la misión'),false)
   if(q.salud===0)return terminar(tr('Se varó el bus: se acabó el turno'),false)
   if(s.animo<=0)return terminar(tr('Los pasajeros se quejaron y te bajaron del turno'),false)
