@@ -10,6 +10,7 @@
 import {materiales,Obra,atlas} from './casaObra.js'
 export const INTERIORES={
  niza:()=>import('./interiorNiza.js').then(m=>m.niza),
+ chico:()=>import('./interiorChico.js').then(m=>m.chico),
  baratillo:()=>import('./interiorBaratillo.js').then(m=>m.baratillo),
  salsoteca:()=>import('./interiorSalsoteca.js').then(m=>m.salsoteca),
  corrientazo:()=>import('./interiorCorrientazo.js').then(m=>m.corrientazo)

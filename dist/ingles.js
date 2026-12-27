@@ -592,6 +592,7 @@ export default {
  "Calle 119 · junto al Club Los Lagartos":"Calle 119 · next to Club Los Lagartos",
  "Último piso en edificio de ladrillo, a una cuadra del club, con seis cupos al frente.":"Top floor of a brick building, one block from the club, with six parking spots out front.",
  "Piso 9":"9th floor",
+ "Piso 14":"14th floor",
  "Descansar · guardar la partida":"Rest · save game",
  "Abrir el clóset":"Open the closet",
  "Llaves del garaje":"Garage keys",

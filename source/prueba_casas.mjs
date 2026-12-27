@@ -83,7 +83,8 @@ try{
  datos.set('bogotown.casas',guardada)
  const {casas:crearVisita,puertaVisita}=cargar('casas',{...prendas,localStorage,arsenal,ubicarAuto,cars:[],perfilesCarro:[],
   document:{...document,createElement:()=>({style:{},addEventListener(){}})}},'casas,puertaVisita')
- assert.equal(puertaVisita('chico'),null)
+ assert.equal(puertaVisita('lagartos'),null)
+ assert.ok(puertaVisita('chico'))
  assert.equal(puertaVisita('desconocida'),null)
  const p=puertaVisita('niza'),piso={alojar(r){this.alojado=r},instalar(){this.alojar(null)}}
  const visita=crearVisita({p,hud:{appendChild(){}},gente:{crear:q=>q,soltar(){}},say(){},

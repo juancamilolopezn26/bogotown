@@ -23,7 +23,7 @@ export const CASAS=[
   nota:'Un ambiente, torre de ladrillo y un cupo de parqueo.',
   portero:{nombre:'Don Aníbal',modelo:2,persona:'vigilante01',x:-4218.25,z:-2918.12},
   garaje:{x:-4205.81,z:-2919.45,a:1.752,paso:6.2}},
- {id:'chico',nombre:'Apartamento en el Chicó',corto:'Apartamento del Chicó',lugar:'Chicó · a dos cuadras del Parque de la 93',precio:450000,cupos:3,
+ {id:'chico',nombre:'Apartamento en el Chicó',corto:'Apartamento del Chicó',lugar:'Chicó · a dos cuadras del Parque de la 93',precio:450000,cupos:3,interior:'chico',
   nota:'Tres alcobas, balcón a la calle y tres cupos.',
   portero:{nombre:'Don Evaristo',modelo:2,persona:'vigilante01',x:6.8,z:-130.5},
   garaje:{x:2.2,z:-110,a:0,paso:6.4}},
