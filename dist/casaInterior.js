@@ -1,5 +1,5 @@
 // Interiores caminables de las casas, de los almacenes (ropa.js) y de la
-// salsoteca (salsoteca.js). Se cargan con import() la primera vez
+// salsoteca y el restaurante (salsoteca.js, corrientazo.js). Se cargan con import() la primera vez
 // que se entra y se quedan en memoria, ocultos, al salir.
 // Cada interior vive en el mismo mundo, encima de su torre y más alto que
 // todo lo de alrededor: la ciudad sigue cargada y se ve por la ventana, pero
@@ -11,7 +11,8 @@ import {materiales,Obra,atlas} from './casaObra.js'
 export const INTERIORES={
  niza:()=>import('./interiorNiza.js').then(m=>m.niza),
  baratillo:()=>import('./interiorBaratillo.js').then(m=>m.baratillo),
- salsoteca:()=>import('./interiorSalsoteca.js').then(m=>m.salsoteca)
+ salsoteca:()=>import('./interiorSalsoteca.js').then(m=>m.salsoteca),
+ corrientazo:()=>import('./interiorCorrientazo.js').then(m=>m.corrientazo)
 }
 const {hypot,max,abs,exp}=Math
 const pausa=()=>new Promise(r=>setTimeout(r,0))
@@ -108,6 +109,7 @@ export function interiorCasa({T,scene,mats,altura,piso,p,camera,renderer,jugador
    const [u,v]=local()
    let mejor=null,puntaje=Infinity
    for(const q of actual.plano.usos){
+    if(q.oculto)continue
     const d=hypot(u-q.u,v-q.v)
     if(d>q.r)continue
     // Pesa también hacia dónde mira el jugador.

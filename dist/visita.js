@@ -1,6 +1,7 @@
 // Visita a pie a un local con interior (casaInterior.js): el fundido, la
 // entrada, la salida al mismo andén y lo que pasa si un viaje la interrumpe.
-// La usan los almacenes de ropa (ropa.js) y la salsoteca (salsoteca.js).
+// La usan los almacenes de ropa (ropa.js), la salsoteca (salsoteca.js) y el
+// restaurante (corrientazo.js).
 // mundo: lo mismo que reciben las casas para sus interiores (casas.js).
 //  - alEntrar(quien,interior): ya se está adentro, con la pantalla aún en negro.
 //  - alSalir(quien): se salió por la puerta o por un viaje, la muerte o la R.

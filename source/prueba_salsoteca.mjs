@@ -14,6 +14,8 @@ import {tr} from '../dist/idioma.js'
 import {arsenal,pesos} from '../dist/arsenal.js'
 import {visita,atender,volverAlAnden} from '../dist/visita.js'
 import {PISTA} from '../dist/interiorSalsoteca.js'
+import {avisoAnden} from '../dist/avisoAnden.js'
+import {luzLocal} from '../dist/luzLocal.js'
 import ingles from '../dist/ingles.js'
 
 globalThis.createImageBitmap??=async()=>({width:2048,height:512,close(){}})
@@ -22,8 +24,8 @@ const {T,mats,scene,construirSector,cargar:cargarModulo,limpiar}=await preparar(
 // personajes.js trae toda la calle: se cargan estos dos módulos con lo que usan.
 const modulo=(nombre,deps,api)=>new Function(...Object.keys(deps),readFileSync(new URL(`../dist/${nombre}.js`,import.meta.url),'utf8')
  .replace(/^import .*$/gm,'').replace(/^export /gm,'').replace(/import\(/g,'importar(')+';return {'+api+'}')(...Object.values(deps))
-const importar=async()=>{throw Error('sin red')} // sin personas descargadas la pista funciona igual, solo vacía
-const gentePista=modulo('pistaSalsoteca',{bailarin,ESTILOS,reposo(){},PISTA,telefono:false,importar},'pista,OBSTACULOS')
+const sinRed=async()=>{throw Error('sin red')} // sin personas descargadas la pista funciona igual, solo vacía
+const gentePista=modulo('pistaSalsoteca',{bailarin,ESTILOS,reposo(){},PISTA,luzLocal,telefono:false,personaLocal:sinRed},'pista,OBSTACULOS')
 const espera=ms=>new Promise(r=>setTimeout(r,ms))
 try{
  // --- La cuenta del baile ---
@@ -105,7 +107,7 @@ try{
  const clases=new Set(),teclas=[],doc=globalThis.document
  Object.assign(doc,{getElementById:()=>null,createElement:elemento});doc.head??={appendChild(){}};doc.body??={};doc.body.classList={add:c=>clases.add(c),remove:c=>clases.delete(c)}
  globalThis.addEventListener=(t,f)=>{if(t==='keydown')teclas.push(f)}
- const {salsoteca,CARTA}=modulo('salsoteca',{puntoMini(){},arsenal,pesos,tr,doble:a=>a,glifo:a=>a,visita,atender,volverAlAnden,CANCIONES,tocadiscos,reto,importar:async()=>gentePista},'salsoteca,CARTA')
+ const {salsoteca,CARTA}=modulo('salsoteca',{puntoMini(){},arsenal,pesos,tr,doble:a=>a,glifo:a=>a,avisoAnden,visita,atender,volverAlAnden,CANCIONES,tocadiscos,reto,importar:async()=>gentePista},'salsoteca,CARTA')
  const cielo=new T.HemisphereLight(0x8899aa,0x554433,2.5);scene.add(cielo)
  let vida=50,abierto=null
  const gente={crear(q){const o={...q,g:new T.Group(),marca:{visible:true}};o.g.position.set(q.x,8,q.z);gente.q=o;return o}}

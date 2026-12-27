@@ -6,6 +6,7 @@ import {puntoMini} from './personajes.js'
 import {arsenal,pesos} from './arsenal.js'
 import {tr} from './idioma.js'
 import {doble,glifo} from './leyendas.js'
+import {avisoAnden} from './avisoAnden.js'
 import {visita,atender,volverAlAnden} from './visita.js'
 import {CANCIONES,tocadiscos} from './musicaSalsoteca.js'
 import {reto} from './retoBaile.js'
@@ -63,23 +64,13 @@ export function salsoteca({hud,say,gente,liberar,alPagar,curar,vida,contexto,pal
   alFallar(){say(tr(mundo.puede?.()?'Con la policía detrás no te dejan entrar':'No se pudo abrir el local. Intenta otra vez.'))}})
 
  // ---- Aviso del andén ----
- // Tablero de dos caras junto al portero. Se arma al acercarse por primera vez.
- let aviso=null
- function anunciar(){
-  if(aviso){aviso.visible=portero.g.visible;if(portero.cota==null)aviso.position.y=portero.g.position.y;return}
-  if(Math.hypot(portero.x-p.x,portero.z-p.z)>90)return
-  const {T,scene}=mundo,c=document.createElement('canvas');c.width=256;c.height=448
-  const g=c.getContext('2d');g.fillStyle='#160a12';g.fillRect(0,0,256,448);g.textAlign='center';g.lineJoin='round'
+ const anunciar=avisoAnden({mundo,p,quien:portero,nombre:'Aviso de La Clave',dibujar(g){
+  g.fillStyle='#160a12';g.fillRect(0,0,256,448);g.textAlign='center';g.lineJoin='round'
   const neon=(t,y,fuente,color,ancho)=>{g.font=fuente;g.shadowColor=g.strokeStyle=color;g.shadowBlur=20;g.lineWidth=ancho;g.strokeText(t,128,y);g.shadowBlur=0;g.strokeStyle='#fff3f6';g.lineWidth=ancho*.4;g.strokeText(t,128,y)}
   g.strokeStyle=TONO;g.lineWidth=6;g.strokeRect(12,12,232,424)
   neon('La',110,'italic bold 84px Georgia',TONO,7);neon('Clave',196,'italic bold 84px Georgia',TONO,7);neon('SALSA',280,'bold 40px Arial','#46d8ff',4);neon('CUMBIA',330,'bold 40px Arial','#ffb44d',4)
   g.fillStyle='#f3ead7';g.font='22px Arial';g.fillText('entrada libre',128,392)
-  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace
-  const cara=new T.MeshBasicMaterial({map}),canto=new T.MeshBasicMaterial({color:0x2a1420})
-  aviso=new T.Mesh(new T.BoxGeometry(.72,1.26,.08),[canto,canto,canto,canto,cara,cara]);aviso.name='Aviso de La Clave'
-  aviso.geometry.translate(0,.75,0);aviso.userData.sinPiso=true
-  aviso.position.set(portero.x-.85,portero.g.position.y,portero.z-1.5);scene.add(aviso)
- }
+ }})
 
  // ---- Paneles ----
  function mostrar(cual){panel=cual;pintar();caja.hidden=false;liberar?.()}

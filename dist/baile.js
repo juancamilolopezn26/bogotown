@@ -71,9 +71,31 @@ export function bailarin(T,raiz){
     l.p.quaternion.copy(inv.copy(Qt).invert()).multiply(aux.setFromAxisAngle(Y,giro))
     if(l.alza)l.p.quaternion.multiply(aux.setFromAxisAngle(X,5*l.alza))
    }
-   tronco(torso)
-   for(const l of brazos){pol.set(l.k*.55,-1,-.35);alcanzar(l,l.meta);l.p.quaternion.identity()}
+   this.manos()
   },
+  // Lleva las manos a su meta con el tronco como esté. cual: solo esa (0 izquierda, 1 derecha).
+  manos(cual=-1){
+   tronco(torso)
+   for(const [i,l] of brazos.entries())if(cual<0||cual===i){pol.set(l.k*.55,-1,-.35);alcanzar(l,l.meta);l.p.quaternion.identity()}
+  },
+  // Sentado a una mesa de 75 cm. come: 0 con las manos en la mesa, 1 comiendo.
+  sentar(t,come=0){
+   const m=sin(t*.9),sube=come*suave(.5+.9*sin(t*2.1))
+   cadera.position.set(origen.x,.56,origen.z);cadera.quaternion.identity()
+   espalda.quaternion.identity();espalda.rotateX(.05+.07*sube);espalda.rotateY(.03*m)
+   torso.quaternion.identity();torso.rotateX(.04+.06*sube);torso.rotateY(.05*sin(t*.53))
+   cuello.quaternion.identity();cuello.rotateX(.05+.1*come);cabeza.quaternion.identity();cabeza.rotateY(.22*sin(t*.37)*(1-come));cabeza.rotateX(.06*come+.03*m)
+   tronco(cadera)
+   for(const l of piernas){
+    meta.copy(l.tobillo);meta.x+=l.k*.03;meta.z+=.4
+    pol.set(l.k*.12,.5,1);alcanzar(l,meta);l.p.quaternion.copy(inv.copy(Qt).invert())
+   }
+   brazos[0].meta.set(.2,.82,.36)
+   brazos[1].meta.set(-.17+.1*sube,.83+.24*sube,.38-.16*sube)
+   this.manos()
+  },
+  // Donde se cuelga lo que lleve en las manos.
+  base:cadera.parent,
   // Deja el esqueleto en reposo, para que siga quien lo animaba antes.
   soltar(){
    cadera.position.copy(origen)

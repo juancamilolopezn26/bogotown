@@ -3,6 +3,8 @@
 import {bailarin,ESTILOS} from './baile.js'
 import {reposo} from './personajes.js'
 import {PISTA} from './interiorSalsoteca.js'
+import {personaLocal} from './genteLocal.js'
+import {luzLocal} from './luzLocal.js'
 import {telefono} from './telefono.js'
 const {sin,cos,abs,floor,min,max,hypot,PI}=Math
 const BOLA=[6,2.95,5.5],SEPARACION=.7
@@ -65,26 +67,12 @@ export function pista({T,g,scene}){
   s.fragmentShader='varying float vCanto;\n'+s.fragmentShader.replace('#include <opaque_fragment>','outgoingLight*=vCanto*vCanto;\n#include <opaque_fragment>')
  }
  const haces=[[3,3.5],[9,3.5],[3,7.5],[9,7.5]].map(([u,v],i)=>{const o=new T.Mesh(cono,new T.MeshBasicMaterial({...suma,vertexColors:true,side:T.DoubleSide}));o.material.onBeforeCompile=bordes;o.position.set(u,3.15,v);o.renderOrder=4;o.userData.i=i;grupo.add(o);return o})
- // La gente no recibe las lámparas del local, que van en los vértices: se le
- // cambia la luz del cielo por la de la pista mientras se está adentro.
- const cielo=scene.children.find(o=>o.isHemisphereLight),luz={intensidad:0,c:new T.Color(),s:new T.Color(),puesta:NaN}
- function alumbrar(p,golpe){
-  if(!cielo)return
-  if(cielo.intensity!==luz.puesta){luz.intensidad=cielo.intensity;luz.c.copy(cielo.color);luz.s.copy(cielo.groundColor)}
-  const [a,b]=[p[0],p[2]];luz.puesta=cielo.intensity=1.15+.25*golpe
-  cielo.color.setRGB(.95,.62+.1*golpe,.6);cielo.groundColor.setRGB(.2+.5*a[0],.12+.4*b[1],.25+.5*b[2])
- }
- function apagar(){if(cielo&&cielo.intensity===luz.puesta){cielo.intensity=luz.intensidad;cielo.color.copy(luz.c);cielo.groundColor.copy(luz.s)}luz.puesta=NaN}
+ const luz=luzLocal(T,scene)
+ const alumbrar=([a,,c],golpe)=>luz.poner(1.15+.25*golpe,.95,.62+.1*golpe,.6,.2+.5*a,.12+.4*c,.25+.5*c)
 
  // --- La gente ---
  const gente=[];let carga=null,compañera=null,tiempo=0
- async function sumar(clave,u,v,a){
-  const {modeloPersona}=await import('./modelosPersonas.js'),modelo=await modeloPersona(clave)
-  const raiz=new T.Group(),c=modelo.clone(modelo.scene),bola=new T.Sphere(new T.Vector3(0,1,0),1.4)
-  c.traverse(o=>{if(o.isMesh){o.castShadow=false;if(o.isSkinnedMesh)o.boundingSphere=bola}})
-  raiz.add(c);raiz.position.set(u,0,v);raiz.rotation.y=a;grupo.add(raiz)
-  return {raiz,c,modelo,baila:bailarin(T,c)}
- }
+ const sumar=(clave,u,v,a)=>personaLocal(T,grupo,clave,u,v,a)
  function quieto(f,semilla){
   let s=semilla;const r=()=>(s=s*16807%2147483647)/2147483647,mix=new T.AnimationMixer(f.c),clip=f.modelo.animations.find(a=>a.name==='Idle')
   if(clip)mix.clipAction(clip).play()
@@ -116,7 +104,7 @@ export function pista({T,g,scene}){
  const colocar=(f,u,v,a,z,giro)=>{f.raiz.position.set(u+z*sin(a),0,v+z*cos(a));f.raiz.rotation.y=a+giro}
 
  return {
-  grupo,cargar,apagar,
+  grupo,cargar,apagar:luz.quitar,
   // Esqueleto del jugador, para ponerlo a bailar.
   cuerpo(figura){const b=bailarin(T,figura);return b&&Object.assign(b,{figura})},
   get lista(){return gente.length},
