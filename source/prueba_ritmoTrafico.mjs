@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {crearMovilidad} from '../dist/movilidad.js'
+import {cierre} from '../dist/calzadaCerrada.js'
 import {numeroCarriles} from '../dist/demarcacion.js'
 import {pasoDeRuta} from '../dist/desniveles.js'
 import {offsetPuente} from '../dist/viaductos.js'
@@ -28,7 +29,7 @@ const fuente=(await readFile(new URL('../dist/transito.js',import.meta.url),'utf
  .replace(/^import .*$/gm,'').replace(/^export /gm,'')
 const auto=extra=>({x:1e5,z:1e5,a:0,nivel:0,exterior:true,obj:{visible:false,rotation:{}},...extra})
 function crucero(tipo,extra,veces){
- const q=auto(extra),deps={pasoDeRuta,offsetPuente,traffic:[q],cars:[],cabeAuto:()=>false,
+ const q=auto(extra),deps={cierre,pasoDeRuta,offsetPuente,traffic:[q],cars:[],cabeAuto:()=>false,
   ubicarAuto:(v,x,z,a)=>Object.assign(v,{x,z,a}),offset94:()=>0,enCarrilTM:()=>false,numeroCarriles,viasTransito94,
   moveTraffic(){},mostrarAutos(){},ambulancias:[],darTurnos(){},acabarTurno(){},reiniciarTurnos(){},permiteParqueoEnDosSentidos:()=>false}
  const e=new Function(...Object.keys(deps),fuente+';return {simular,colocar,construir,quitar(){circulando.clear()},desde:(x,z)=>nodos.get(claveNodo(x,z)).salidas[0]}')(...Object.values(deps))
