@@ -33,7 +33,7 @@ Do not run `--todo` or loop over `prueba_*.mjs`: they repeat what did not change
 | Custom buildings and places | one module per site (`salmona.js`, `campin.js`…), registered by cell in `sedes.js` |
 | Buildings made one by one | `edificiosFoto.js` and `edificios/`; generated from `source/edificios_foto/` |
 | Houses by neighborhood | `casas*.js` |
-| Rendering, light and reflections | `render.js`, `film.js`, `reflejos.js`, `sombras.js`, `atmosfera.js`, `iluminacion.js` |
+| Rendering, light and reflections | `render.js`, `film.js`, `reflejos.js`, `sombras.js`, `atmosfera.js`, `clima.js`, `charcos.js`, `iluminacion.js` |
 | How much is drawn and how far | `nivelGrafico.js`, all in one place |
 | Ground, terrain and bridges | `relieve.js`, `suelos.js`, `calles.js`, `desniveles.js`, `viaductos.js` |
 | Cars, traffic and collisions | `cars.js`, `autosReales.js`, `control.js`, `choques.js`, `movilidad.js`, `transito.js` |

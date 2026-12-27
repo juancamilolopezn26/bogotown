@@ -4,6 +4,7 @@ export function camaraEspejo(T,camera,renderer,copia){
  const virtual=camera.clone(),dir=new T.Vector3(),mirar=new T.Vector3(),corte=new T.Plane()
  // Capa 2: los peatones de moviles.js solo se ven en los espejos de fachada,
  // no en el cubo de entorno.
+ // Con vidrio='piso' (charcos.js) la capa 1 no sale: es el suelo, y el andén en que uno está parado taparía por debajo todo lo demás.
  virtual.layers.enable(2)
  const ecuacion=new T.Vector4(),q=new T.Vector4()
  function encuadrar(n,d,marco){
@@ -49,7 +50,7 @@ export function camaraEspejo(T,camera,renderer,copia){
   virtual.lookAt(mirar.copy(virtual.position).add(dir))
   virtual.updateMatrixWorld()
   if(vidrio){
-   virtual.layers.enable(1)
+   virtual.layers[vidrio==='piso'?'disable':'enable'](1)
    const e=virtual.projectionMatrix.elements
    // La ventana de WebGL sólo admite tamaños enteros. Proyectar en la
    // fracción exacta que corresponde a la distancia conserva la fase de

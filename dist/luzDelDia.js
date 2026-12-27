@@ -21,6 +21,14 @@ export function luzDelDia(tarde,alturaSol=1){
   densidad:.000171+.000064*tarde}
 }
 
+// Con lluvia el sol queda detrás de la nube: alumbra poco y sin color, y la nube reparte esa luz por igual.
+export function nublar(luz,lluvia){
+ if(!lluvia)return luz
+ const parejo=c=>{const m=c[0]*.3+c[1]*.55+c[2]*.15;return mezclar(c,[m*.97,m,m*1.03],.92*lluvia)}
+ return {...luz,disco:(1-lluvia)**2,sol:luz.sol*(1-.93*lluvia),cielo:luz.cielo*(1+.55*lluvia*luz.claridad),densidad:luz.densidad+.0012*lluvia,
+  colorSol:parejo(luz.colorSol),colorCielo:parejo(luz.colorCielo),bruma:parejo(luz.bruma)}
+}
+
 // La misma luz para todo lo que se ve en un vidrio: espejos de fachada, cubo en
 // vivo y rayos. Radiancia que devuelve un blanco mate (ya dividida entre pi).
 // Son uniforms compartidos por referencia; render.js los pone al cambiar la hora.

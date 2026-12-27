@@ -1,6 +1,7 @@
 import {navegador} from './gps.js'
 import {configurarVista} from './preferenciasVista.js'
 import {ruedaArmas} from './ruedaArmas.js'
+import {charcos,avanzarAgua} from './charcos.js'
 import {clima,climaInicial,cambiarClima,precipitacion} from './clima.js'
 import {R,ritmo,FIJAS,calidadGuardada} from './nivelGrafico.js'
 import {uso,claseVehiculo} from './uso.js'
@@ -1410,6 +1411,7 @@ function tick(now){
   if(!p.seat&&jugador.estado.impactoSuelo>8)jugadorSalud.caida(jugador.estado.impactoSuelo)
   avioneta?.actualizar(dt)
   cam(dt)
+  charcos.piso=piso.offset;avanzarAgua(dt)
   llover(dt,hogar.adentro||piso.enTerminal||piso.enMuseo||piso.offset< -1||piso.enBus||hood&&p.seat&&!p.seat.ride,Math.max(0,Math.min(1,6-Math.abs(horaLocal-12))))
   if(!clean)orientarMini(p.a+p.aim)
   const medirFase=diagnostico?medirDiagnostico:recorrido?.medir

@@ -64,8 +64,8 @@ float sombraDeLejos(vec3 mundo,vec3 normalMundo){
 export const mundoLejano='(vec4(geometryPosition,0.)*viewMatrix).xyz+cameraPosition,inverseTransformDirection(nonPerturbedNormal,viewMatrix)'
 
 // Cielo tapado a escala de manzana. La textura guarda, cada 2,5 m, la parte del
-// cielo oculta a ras de piso, la cota de ese piso y la altura media de lo que
-// tapa. Cambia despacio: se lee por vértice, sin gastar un muestreador del
+// cielo oculta a ras de piso, la cota de ese piso, la altura media de lo que
+// tapa y la cota del techo que haya encima. Cambia despacio: se lee por vértice, sin gastar un muestreador del
 // fragmento, y sobre un muro da el degradado de la calle hacia la azotea.
 const conCerco='defined(USE_SHADOWMAP)&&NUM_DIR_LIGHT_SHADOWS>0'
 const cercoVertice=[`
@@ -104,6 +104,20 @@ export const cercoGLSL=`
 #define RESERVA_GI vec4(0.,0.,vCercoL,1.)
 vec3 cieloAbierto(vec3 cielo){return cielo*mix(vec3(1.),vec3(.30,.275,.245),vCercoL);}
 #endif
+`
+
+// Lo construido visto desde arriba: ahí no se moja el piso (charcos.js) ni caen gotas (clima.js).
+export const techoGLSL=`
+uniform highp sampler2D cercoLejano;
+uniform highp vec4 cajaCerco;
+float bajoTecho(vec3 p){
+ vec2 lado=vec2(textureSize(cercoLejano,0)),q=(p.xz-cajaCerco.xy)*cajaCerco.z*lado-.5,i=floor(q),f=q-i;
+ if(cajaCerco.w<.5||any(lessThan(i,vec2(0.)))||any(greaterThan(i,lado-2.)))return 0.;
+ ivec2 k=ivec2(i);
+ vec4 h=vec4(texelFetch(cercoLejano,k,0).a,texelFetch(cercoLejano,k+ivec2(1,0),0).a,texelFetch(cercoLejano,k+ivec2(0,1),0).a,texelFetch(cercoLejano,k+1,0).a);
+ h=step(vec4(p.y+2.3),h);
+ return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+}
 `
 
 const celdas=512
@@ -206,7 +220,9 @@ void main(){
   float t=s*s/(1.+s*s);
   tapado+=t;alto+=t*h;
  }
- gl_FragColor=vec4(tapado*.0625,base,alto/max(tapado,.001),1.);
+ // Alfa: lo más alto construido en la celda, o nada. Debajo no llueve (charcos.js).
+ float techo=textureLod(alturas,uvC,0.).r;
+ gl_FragColor=vec4(tapado*.0625,base,alto/max(tapado,.001),techo<1.?cima-techo*${fondoCerco}.:-9999.);
 }`
 
 export function sombraLejana(T,renderer,scene,camera,mats){

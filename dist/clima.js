@@ -1,3 +1,4 @@
+import {lejana,techoGLSL} from './sombraLejana.js'
 // La misma intensidad alimenta el aire, el pavimento y los neumáticos.
 const intensidades={seco:0,llovizna:.42,aguacero:1}
 let inicial
@@ -25,8 +26,8 @@ export function precipitacion(T,scene,movil){
   geo.setAttribute('position',new T.BufferAttribute(p,3))
   geo.setAttribute('punta',new T.BufferAttribute(punta,1))
   const mat=new T.ShaderMaterial({
-   transparent:true,depthWrite:false,uniforms:{tiempo,nivel,intensidad:clima},
-   vertexShader:`
+   transparent:true,depthWrite:false,uniforms:{tiempo,nivel,intensidad:clima,cercoLejano:lejana.cerco,cajaCerco:lejana.caja},
+   vertexShader:(lejana.instalada?techoGLSL:'')+`
     attribute float punta;
     uniform float tiempo,intensidad;
     varying float alfa;
@@ -35,6 +36,7 @@ export function precipitacion(T,scene,movil){
      vec3 viento=vec3(1.5,-12.-4.*position.x,.75);
      vec3 d=mod(position*caja+tiempo*viento-cameraPosition+.5*caja,caja)-.5*caja;
      float r=length(d);
+     ${lejana.instalada?'if(bajoTecho(d+cameraPosition)>.5){alfa=0.;gl_Position=vec4(2.,2.,2.,1.);return;}':''}
      alfa=(.12+.23*intensidad)*smoothstep(.7,2.,r)*(1.-smoothstep(7.,13.,r))*(1.-.8*punta);
      d+=viento*punta*(.009+.013*intensidad);
      gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*d,1.);

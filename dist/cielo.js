@@ -1,7 +1,8 @@
 import {prepararNubes,uniformesNubes,radioSolar} from './nubes.js'
 import {prepararNubes as prepararPlanas} from './nubesPlanas.js'
 import {cieloViejo,dispersionGLSL,uniformesAire,iluminarAire,prepararAire,apagarAire} from './atmosfera.js'
-import {luzDelDia} from './luzDelDia.js'
+import {luzDelDia,nublar} from './luzDelDia.js'
+import {clima} from './clima.js'
 
 // Hora solar aproximada del equinoccio, a 4,68° N. Las bases de mediodía
 // y occidente incluyen el giro del plano urbano respecto al norte.
@@ -31,7 +32,8 @@ export function leerHora(valor){
 export const fragmentoCielo=`
 uniform sampler2D atlas;
 uniform vec3 sol;
-uniform float tarde,escalaFondo;
+uniform float tarde,escalaFondo,tapado;
+uniform vec3 grisCielo;
 uniform vec2 pendiente;
 varying vec3 rumbo;
 void main(){
@@ -62,6 +64,7 @@ void main(){
  cielo+=mix(vec3(1.,.94,.80),vec3(1.,.64,.31),tarde)*(11.*disco+.86*aureola+smoothstep(.62,1.,escalaFondo)*(1.55*aureola+.26*velo));
  // El hemisferio inferior sólo se ve bajo el terreno o en los reflejos.
  cielo=mix(cielo,mix(vec3(.16,.18,.17),vec3(.10,.071,.065),tarde),smoothstep(-.018,.04,-r.y));
+ cielo=mix(cielo,grisCielo*(.72+.42*max(0.,r.y)),.93*tapado);
  gl_FragColor=vec4(cielo,1.);
 }`
 
@@ -89,7 +92,7 @@ function prepararFoto(T,renderer,atlas,ligero,ruido){
  })
  cubo.texture.name='Cielo de Bogotá'
  const captura=new T.CubeCamera(.1,5,cubo),escena=new T.Scene()
- const u={atlas:{value:atlas},sol:{value:new T.Vector3()},tarde:{value:0},pendiente:{value:new T.Vector2()},escalaFondo:{value:hdr?1:.62}}
+ const u={atlas:{value:atlas},sol:{value:new T.Vector3()},tarde:{value:0},pendiente:{value:new T.Vector2()},escalaFondo:{value:hdr?1:.62},tapado:clima,grisCielo:{value:new T.Vector3()}}
  const material=new T.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,side:T.BackSide,
   vertexShader:`varying vec3 rumbo;
   void main(){rumbo=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -102,7 +105,8 @@ function prepararFoto(T,renderer,atlas,ligero,ruido){
  return {textura:cubo.texture,nubes,cambiar(sol,tarde){
   u.sol.value.copy(sol)
   u.tarde.value=tarde
-  const luz=luzDelDia(tarde,sol.y)
+  const luz=nublar(luzDelDia(tarde,sol.y),clima.value)
+  u.grisCielo.value.fromArray(luz.colorCielo).multiplyScalar(luz.cielo/Math.PI*(.09+.91*luz.claridad))
   iluminarAire(luz,sol)
   // El cielo de reserva y sus nubes tampoco deben quedarse en el atardecer.
   u.escalaFondo.value=(hdr?1:.62)*(.035+.965*luz.claridad)
@@ -120,7 +124,8 @@ const fragmentoDespejado=dispersionGLSL+`
  uniform sampler2D campoNubes;
  uniform vec3 sol,solColor,energia,luzCirro;
  uniform vec2 oeste;
- uniform float tarde;
+ uniform float tarde,tapado;
+ uniform vec3 grisCielo;
  varying vec3 rumbo;
  float velos(vec2 p){
   // Velos altos: el mismo campo, plegado sobre su versión ancha.
@@ -149,6 +154,8 @@ const fragmentoDespejado=dispersionGLSL+`
    float v=velos(p*.21+.18)*smoothstep(.05,.3,alto.y);
    cielo=mix(cielo,cielo*.55+luzCirro*(.062+.5*faseMie(mu,.72)),.30*v);
   }
+  // Con lluvia, un techo de nubes parejo, más claro arriba.
+  cielo=mix(cielo,grisCielo*(.72+.42*alto.y),tapado);
   // Bajo el horizonte, suelo en bruma.
   vec3 suelo=mix(vec3(.10,.105,.095),vec3(.085,.066,.058),tarde)*dot(energia,vec3(.2))*.55;
   cielo=mix(cielo,suelo,smoothstep(.02,.32,-r.y));
@@ -180,7 +187,7 @@ export function prepararCielo(T,renderer,atlas,ligero,ruido,software=false){
  const limpio=cuboDe(ligero?256:512,'Cielo despejado'),espejo=cuboDe(ligero?256:512,'Cielo de Bogotá')
  const sol={value:new T.Vector3(0,1,0)},tarde={value:0}
  const u={campoNubes:{value:ruido},sol,solColor:{value:new T.Vector3()},energia:{value:new T.Vector3()},luzCirro:{value:new T.Vector3()},
-  oeste:{value:new T.Vector2(-.889,.458)},tarde}
+  oeste:{value:new T.Vector2(-.889,.458)},tarde,tapado:clima,grisCielo:{value:new T.Vector3()}}
  const nubes=prepararNubes(T,limpio.cubo.texture,ruido,{sol,tarde},ligero,renderer,sinPuerta)
  const caja=(uniforms,fragmentShader,transparent=false)=>{
   const escena=new T.Scene()
@@ -222,7 +229,9 @@ export function prepararCielo(T,renderer,atlas,ligero,ruido,software=false){
  renderer.domElement.addEventListener('webglcontextrestored',pintar)
  uniformesAire.aireCielo.value=limpio.cubo.texture
  return {textura:espejo.cubo.texture,limpio:limpio.cubo.texture,nubes,cambiar(rumbo,calidez){
-  const luz=luzDelDia(calidez,rumbo.y)
+  const claro=luzDelDia(calidez,rumbo.y),luz=nublar(claro,clima.value)
+  // De noche la nube sólo devuelve el resplandor de la ciudad.
+  u.grisCielo.value.fromArray(luz.colorCielo).multiplyScalar(luz.cielo/Math.PI*(.09+.91*luz.claridad))
   sol.value.copy(rumbo);tarde.value=calidez
   // Las nubes se apagan en la media hora que sigue a la puesta del sol.
   const alumbra=luz.claridad
@@ -231,7 +240,7 @@ export function prepararCielo(T,renderer,atlas,ligero,ruido,software=false){
   const y=Math.sin(Math.asin(rumbo.y)*(1-.62*calidez)),h=Math.hypot(rumbo.x,rumbo.z)||1,k=Math.sqrt(1-y*y)/h
   u.solColor.value.set(rumbo.x*k,y,rumbo.z*k)
   // La luz de la calle ya cruzó el aire: fuera de él es algo más intensa.
-  u.energia.value.setScalar(luz.sol*(1.62+.80*calidez)*alumbra)
+  u.energia.value.setScalar(claro.sol*(1.62+.80*calidez)*alumbra)
   iluminarAire(luz,rumbo)
   u.luzCirro.value.fromArray(luz.colorSol).lerp(new T.Vector3(1,1,1),.35).multiplyScalar(luz.sol*alumbra)
   nubes.iluminar(luz,alumbra)

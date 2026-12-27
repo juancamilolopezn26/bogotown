@@ -8,6 +8,7 @@ import {planos} from './planos.js'
 import {entorno} from './entorno.js'
 import {luzReflejo,sereno} from './luzDelDia.js'
 import {ESPEJOS} from './optica.js'
+import {espejoDeCalle} from './charcos.js'
 
 // Las cámaras de fachada siguen al jugador en cada cuadro.
 // Una escena secundaria sin superficies recursivas mantiene el coste acotado.
@@ -105,7 +106,7 @@ export function reflejos(T,scene,renderer,camera,mats,software,mobile){
  })
  const capas=new T.WebGLArrayRenderTarget(2,2,cupos,{type:tipoColor,depthBuffer:false,stencilBuffer:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false})
  capas.texture.name='Espejos de fachada'
- const pintarEspejo=camaraEspejo(T,camera,renderer,copia)
+ const pintarEspejo=camaraEspejo(T,camera,renderer,copia),calle=espejoDeCalle(T,camera,renderer,tipoColor,altura)
  // La copia de three le hace cinco preguntas a la GPU y espera cada respuesta: con seis
  // espejos eran 1,8 ms por cuadro.
  function guardar(destino,capa,x,y){
@@ -204,6 +205,9 @@ export function reflejos(T,scene,renderer,camera,mats,software,mobile){
    detalle?.('Cubo')
    if(sonda.ojo)sonda.ojo.value.w=T.MathUtils.smoothstep(rapidez,3,12)
    sonda.value=cubo.texture
+   // Con agua en la calle, un espejo más: acostado.
+   if(!ligero)try{calle.actualizar(pintarEspejo,(n,c)=>barrio.excluirVidrio(n,c,R.hasta))}finally{barrio.excluirVidrio(null)}
+   detalle?.('Calle mojada')
    if(!efectosVista.reflejos.value){
     espejos.peso.value.fill(0)
     for(const h of hechos)h.edad=Infinity
@@ -237,7 +241,7 @@ export function reflejos(T,scene,renderer,camera,mats,software,mobile){
  renderer.domElement.addEventListener('webglcontextrestored',restaurar)
  actualizar.dispose=()=>{
   renderer.domElement.removeEventListener('webglcontextrestored',restaurar)
-  seguir.dispose();barrio.dispose();trazador?.dispose();lineal.dispose();cubo.dispose();for(const m of mesas)m.dispose();capas.dispose()
+  calle.soltar();seguir.dispose();barrio.dispose();trazador?.dispose();lineal.dispose();cubo.dispose();for(const m of mesas)m.dispose();capas.dispose()
   sonda.value=mats.env;espejos.imagen.value=null;espejos.peso.value.fill(0)
  }
  return actualizar

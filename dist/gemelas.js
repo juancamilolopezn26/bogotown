@@ -2,11 +2,12 @@
 // Cada gemela comparte la geometría de la calle. Las de lejos usan su propio material (ya trae
 // bruma); las de cerca, el mismo sombreador de la copia, leyendo los atributos originales.
 import {R} from './nivelGrafico.js'
+import {recorteBase} from './recortes.js'
 const GRUPOS=/^(Viaductos viales|Pasos inferiores viales)/
 const LEJOS=[[/^(Casas lejanas|Perfil |Panorámica|Torres en el horizonte|Fachadas lejanas)/,'ciudad'],[/^Copas lejanas/,'arboles']]
 // enlazar(malla): adelanta el programa. Lo lejano suele verse primero en un vidrio, y ahí nadie lo había pedido: se enlazaba dentro
 // de ese cuadro (45 ms).
-export function gemelas(T,copia,u,fragmento,frente,poniente,clase,aporte,enlazar=null){
+export function gemelas(T,copia,u,fragmento,frente,poniente,clase,aporte,enlazar=null,esSuelo=()=>false){
  const todas=new Map(),materiales=new Map(),enlazados=new WeakMap()
  const vert=`uniform vec3 base,frente,poniente,solRef,cieloRef,sueloRef;uniform vec2 faseSolar;uniform float tipoFijo;uniform mat4 vistaSol;
  varying vec3 rgb,directa,coord,proyeccion,rayoSecundario;
@@ -29,7 +30,7 @@ export function gemelas(T,copia,u,fragmento,frente,poniente,clase,aporte,enlazar
  function material(m){
   if(Array.isArray(m))return m.map(material)
   let c=materiales.get(m);if(c)return c
-  const tipo=clase(m),k=aporte.get(m)??[1,1,1]
+  const tipo=clase(m),k=aporte.get(recorteBase(m))??[1,1,1]
   c=new T.ShaderMaterial({uniforms:{...u,base:{value:new T.Vector3(m.color.r*k[0],m.color.g*k[1],m.color.b*k[2])},tipoFijo:{value:tipo},frente:{value:frente},poniente:{value:poniente}},
    vertexShader:vert,fragmentShader:fragmento,side:T.DoubleSide,vertexColors:true})
   c.visible=m.visible&&!m.userData?.sinReflejo&&!!(tipo||!(m.transparent||m.alphaTest>0))
@@ -51,8 +52,10 @@ export function gemelas(T,copia,u,fragmento,frente,poniente,clase,aporte,enlazar
   const n=o.name||''
   if(o.userData.enEspejo){const c=o.userData.enEspejo(6);c.traverse(q=>q.layers.set(2));copia.add(c);todas.set(o,{c,pieza:'cerros'});return true}
   if(o.isGroup&&GRUPOS.test(n)){
-   for(const h of o.children)poner(h,material(h.material),'puentes',0)
-   o.addEventListener('childadded',e=>poner(e.child,material(e.child.material),'puentes',0))
+   // El piso va en la capa 1, como el de las cuadras: el espejo de la calle mojada lo deja afuera.
+   const sumar=h=>poner(h,material(h.material),'puentes',!Array.isArray(h.material)&&esSuelo(h.material)?1:0)
+   o.children.forEach(sumar)
+   o.addEventListener('childadded',e=>sumar(e.child))
    o.addEventListener('childremoved',e=>retirar(e.child))
    return true
   }

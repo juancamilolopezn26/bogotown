@@ -12,6 +12,7 @@ import {lejana,uniformsLejana,solLejanoGLSL} from './sombraLejana.js'
 import {soltarAlSubir,desplegar} from './soltar.js'
 import {cota} from './soloProfundidad.js'
 import {brillo} from './brillo.js'
+import {recorteBase} from './recortes.js'
 
 // Color medio, lineal, de las texturas que la copia no lee. El color de vértice
 // de estos materiales lleva una ganancia (corregirAlbedo) que cuenta con ella:
@@ -36,7 +37,8 @@ export function entorno(T,scene,copia,camera,mats,planos,ligero,multiple=false,r
   tarde:{value:0},hoja:{value:mats.oak.map},rama:{value:mats.ash.map},copa:{value:null},
   reja:{value:null},placa:{value:null},cieloLejano:{value:mats.env},
   ladrillo:{value:mats.brick.map},asfalto:{value:mats.road.map},baldosa:{value:mats.paving.map},
-  haciaSol:{value:new T.Vector3()},solRef:luzReflejo.solRef,cieloRef:luzReflejo.cieloRef,sueloRef:luzReflejo.sueloRef
+  haciaSol:{value:new T.Vector3()},solRef:luzReflejo.solRef,cieloRef:luzReflejo.cieloRef,sueloRef:luzReflejo.sueloRef,
+  cotaCalle:mats.sonda?.suelo??{value:0}
  }
  Object.assign(u,luzAire,{brumaEspejo:{value:1}})
  // La sombra de las torres más allá del mapa cercano, la misma de la calle.
@@ -78,7 +80,8 @@ export function entorno(T,scene,copia,camera,mats,planos,ligero,multiple=false,r
   uniform vec4 planoExcluido;
   uniform samplerCube cieloLejano;
   varying vec3 rayoSecundario;
-  uniform vec3 haciaSol;
+  uniform vec3 haciaSol,sueloRef,cieloRef;
+  uniform float cotaCalle;
   uniform float haySol;
   varying vec3 rgb,directa,coord,proyeccion;
   // Aprovechar el mapa de sombra estático de la ciudad, sin repetir el
@@ -134,7 +137,18 @@ export function entorno(T,scene,copia,camera,mats,planos,ligero,multiple=false,r
     vec3 tinte=mix(vec3(.61,.78,.91),vec3(.39,.34,.52),tarde);
     float luz=smoothstep(-.01,.32,R.y);
     c=vec3(.025,.042,.062)+.27*c+(luz*(.39+.46*angulo*angulo))*cielo*tinte;
+    // Los cuartos prendidos son los mismos que se ven de frente: la semilla de render.js sale del color de la hoja,
+    // que en un vidrio vertical llega aquí multiplicado por la media de cielo y suelo.
+    if(tarde>0.){
+     float alturaP=rayoSecundario.y+cameraPosition.y,cuarto=rgb.r/max(1.e-4,.5*(sueloRef.r+cieloRef.r));
+     float semilla=fract(81.3*cuarto+(st.y< -1022.?floor(st.x)*.313:floor(alturaP/3.1)*.1134));
+     float prendido=tarde*mix(1.,1.-smoothstep(.04,.28,haciaSol.y/.9),smoothstep(4.2,5.4,alturaP-cotaCalle));
+     c+=(1.-angulo*angulo)*step(.39,semilla)*prendido*mix(vec3(.62,.36,.16),vec3(.3,.15,.05),step(.645,semilla));
+    }
    }
+   // Una lámpara y una vitrina alumbran solas: de noche son lo que más se ve en un vidrio o en la calle mojada.
+   else if(tipo==12)c=mix(c,vec3(1.25,.93,.5),tarde);
+   else if(tipo==13)c=mix(c,vec3(.52,.4,.25)*(.6+.8*fract(dot(floor(st*vec2(5.,4.)),vec2(.319,.473)))),.8*tarde);
    else if(tipo==9||tipo==10){
     vec4 recorte=tipo==9?texture2D(reja,st):texture2D(placa,st);
     if(recorte.a<(tipo==9?.214:.37))discard;
@@ -159,7 +173,9 @@ export function entorno(T,scene,copia,camera,mats,planos,ligero,multiple=false,r
  // cuando una fachada lejana las pide: adelantarlas todas frenaría la llegada de la calle.
  const alcance=ligero?100:1000,anticipado=ligero?100:135
  let radioActivo=cerca,cuadro=0
+ // Un suelo recortado (recortes.js) es un clon: su clase y su color medio son los del original.
  function clase(m){
+  m=recorteBase(m)
   if(m===mats.oak)return 1
   if(m===mats.ash)return 2
   if(m===mats.follaje)return 3
@@ -170,8 +186,11 @@ export function entorno(T,scene,copia,camera,mats,planos,ligero,multiple=false,r
   if(m.userData.espejo)return m.userData.soloEntorno?11:8
   if(m===mats.hierro21)return 9
   if(m===mats.placas21)return 10
+  if(m===mats.warm)return 12
+  if(m===mats.escaparates)return 13
   return 0
  }
+ const esSuelo=(m,tipo=clase(m))=>tipo===5||tipo===6||recorteBase(m)===mats.grass||recorteBase(m)===mats.paint
  // Un frente entero puede ocupar una sola celda y acabar
  // dibujado seis veces. Acotar tramos consecutivos del índice original sin
  // cambiar el orden, la distancia de dibujo ni duplicar los vértices.
@@ -343,7 +362,7 @@ export function entorno(T,scene,copia,camera,mats,planos,ligero,multiple=false,r
    if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh)return
    const g=o.geometry,m=o.material
    if(!g.index||!g.attributes.position||!m?.color||!m.visible||m.isShadowMaterial||m.userData?.sinReflejo)return
-   const tipo=clase(m),mat=o.matrixWorld,[fr,fg,fb]=aporte.get(m)??uno
+   const tipo=clase(m),mat=o.matrixWorld,original=recorteBase(m),[fr,fg,fb]=aporte.get(original)??uno
    const base={r:m.color.r*fr,g:m.color.g*fg,b:m.color.b*fb}
    const {position:p,uv}=g.attributes,n=desplegado(g.attributes.normal),color=desplegado(g.attributes.color)
    if(!n||!color||(!tipo&&(m.transparent||m.alphaTest>0)))return
@@ -362,7 +381,7 @@ export function entorno(T,scene,copia,camera,mats,planos,ligero,multiple=false,r
     tabla=new Uint32Array(p.count)
     propia=new Uint32Array(p.count)
    }else propia.fill(0,0,p.count)
-   const suelo=tipo===5||tipo===6||m===mats.grass||m===mats.paint
+   const suelo=esSuelo(original,tipo)
    const corte=tipo>=1&&tipo<=3?.04:(tipo===8||tipo===11)?.0009:umbral
    // Las caras suelen tener la misma normal en sus cuatro vértices.
    // Compartir la proyección de luz, sin redondear antes de escribirla.
@@ -657,7 +676,7 @@ export function entorno(T,scene,copia,camera,mats,planos,ligero,multiple=false,r
   }
   lotes.delete(o)
  }
- const lejanas=gemelas(T,copia,u,acabado.fragmentShader,frente,poniente,clase,aporte,enlazar)
+ const lejanas=gemelas(T,copia,u,acabado.fragmentShader,frente,poniente,clase,aporte,enlazar,esSuelo)
  function incluir(o){
   if(!ligero&&lejanas.incluir(o))return
   if(o.userData.soloSubida||esMovil(o)||o.isLight||o.isInstancedMesh)return

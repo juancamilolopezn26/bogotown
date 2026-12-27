@@ -1,10 +1,11 @@
 import {detalleMaterial} from './detalleMaterial.js'
 import {efectosVista} from './preferenciasVista.js'
 import {clima} from './clima.js'
+import {cielo as cieloAgua,mojarSuelos} from './charcos.js'
 import {cine,LENTE} from './lente.js'
 import {radioCopas,ligero} from './nivelGrafico.js'
 import {relojSolar,leerHora,prepararCielo} from './cielo.js'
-import {luzDelDia,iluminarReflejos,sereno} from './luzDelDia.js'
+import {luzDelDia,nublar,iluminarReflejos,sereno} from './luzDelDia.js'
 import {solGradual} from './solGradual.js'
 import {vidrioGLSL,conectar,caminoReflejo,datosEspejos} from './optica.js'
 import {reflejar} from './metal.js'
@@ -213,6 +214,8 @@ export function calDeNoche(){
  const m=addMat('calMonserrate',null,{side:2},'outgoingLight+=timeOfDay*(vUv.x<0.?-vUv.x*vec3(.035,.13,1.):vColor*vUv.x*vec3(.24,.205,.15));')
  m.defines={...m.defines,USE_UV:1}
 }
+// Lo pone setup() cuando moja los suelos (charcos.js): los que nacen después salen ya mojados.
+let mojarNuevo=null
 export function addMat(key,map,props={},shader='',uniforms={}){
  let m=new T.MeshPhongMaterial({vertexColors:true,map:map?tex[map]:null,specular:0x070707,...props})
  corregirAlbedo(m,key)
@@ -227,6 +230,7 @@ export function addMat(key,map,props={},shader='',uniforms={}){
  const hoja=key==='oak'||key==='ash'||key==='follaje'||key==='briznas'
  const mate=hoja||['grass','paint','paving','old','pavers','cement','concretoFoto','solid','brick','ladrilloFoto','clay','ladrilloVirrey',
   'trunk','urbano','travertino','adoquin93','adoquinUsaquen','losa93a','rojo93','mural15','perforado15','banca93'].includes(key)||key.startsWith('pielPopular')
+ const agua=mojarNuevo?.(key)
  const indirecta=mats.iluminacion?.acepta(key)
  if(indirecta||shader||mate){
   const cristal=Object.values(uniforms).includes(mats.sonda)
@@ -301,6 +305,7 @@ export function addMat(key,map,props={},shader='',uniforms={}){
    if(indirecta)mats.iluminacion.instalar(s)
    solMovil.instalar(s,key)
    mats.nubes?.instalar(s)
+   agua?.(s)
   }
   // El vidrio conserva su clave por nombre (su código lo cambia óptica).
   if(!cristal)m.customProgramCacheKey=claveCodigo(m,key)
@@ -316,6 +321,7 @@ mats.sombraSuelo=s=>{
  s.vertexShader='varying vec3 vW;\n'+s.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvW=(modelMatrix*vec4(transformed,1.)).xyz;')
  s.fragmentShader='varying vec3 vW;\n'+s.fragmentShader
  solMovil.instalar(s,'road')
+ mojarNuevo?.('puente')?.(s)
 }
 // Mancha de contacto de los carros, más ancha y oscura donde no llega el sol (contacto.js).
 mats.contacto={plano:()=>planoContacto(T),material:mapa=>sombraContacto(T,mapa)}
@@ -468,6 +474,7 @@ export async function setup(){
  `,{lightGround:tex.ao})
  variarSuelos(mats,tex.variacion_suelo,T.ShaderChunk,new URLSearchParams(globalThis.location?.search).get('asfalto')==='triple',tex.granos_asfalto)
  if(superficies)(await superficies)(mats,clima,efectosVista.ao,brillo.activo)
+ mojarNuevo=mojarSuelos(mats,software)
  const briznas=addMat('briznas',null,{side:T.DoubleSide})
  mats.grass.vegetacion=vegetacion(T,scene,briznas,mobile||software)
 }
@@ -1048,10 +1055,8 @@ export function lighting(h){
  mats.iluminacion?.cambiar(hour,reloj.rumbo)
  cielo?.cambiar(reloj.rumbo,hour)
  suavizado.invalidar()
- luz=luzDelDia(hour,reloj.rumbo.y)
- luz.sol*=1-.79*clima.value
- luz.cielo*=1+.34*clima.value*luz.claridad
- luz.densidad+=.0012*clima.value
+ luz=nublar(luzDelDia(hour,reloj.rumbo.y),clima.value)
+ cieloAgua.value=luz.colorCielo.map(v=>v*luz.cielo/Math.PI)
  iluminarReflejos({...luz,sol:luz.sol*solAqui})
  // El suelo devuelve bastante menos luz que el cielo. Los aleros y la cara
  // inferior de los balcones conservan rebote cálido sin lavar los muros.
