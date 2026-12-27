@@ -200,19 +200,20 @@ function soltar(p){
 }
 // Cada modelo anda distinto: [velocidad máxima en m/s, potencia, agarre].
 // Lo que más corre es un carro (el deportivo y después el Tesla); las motos
-// grandes quedan entre los sedanes rápidos y los carros de ciudad.
+// grandes quedan entre los sedanes rápidos y los carros de ciudad. De los 18 m/s
+// para arriba la escala se abre, para que cambiar de carro se sienta al volante.
 const POR_MODELO={
  // Ciudad y entrada
- picanto3:[15.5,4.9,7.2],twingo:[14.5,4.5,7],grandi10:[16,5.1,7.2],hb20:[17,5.5,7.4],dolphin:[17.5,6.8,7.3],
- swift:[18.5,6.4,7.9],polo:[18.5,6.2,7.8],
+ picanto3:[15.5,4.9,7.2],twingo:[14.5,4.5,7],grandi10:[16,5.1,7.2],hb20:[17,5.5,7.4],dolphin:[17.5,7.2,7.3],
+ swift:[18.75,6.7,7.9],polo:[18.75,6.4,7.8],
  // Sedanes
- logan2:[18,5.7,7.1],symbol:[17.5,5.5,7.1],corsa:[17,5.3,7],mazda3:[22.5,7.7,8.1],
+ logan2:[18,5.7,7.1],symbol:[17.5,5.5,7.1],corsa:[17,5.3,7],mazda3:[24.75,8.5,8.1],
  // Crossover y camionetas
- ecosport:[18,5.5,6.6],vitara:[18.5,5.8,6.7],spin:[17,5,6.3],corollacross:[20,6.4,7],modely:[25.5,9.6,7.7],
- duster1:[19,5.7,6.5],sportage4:[20.5,6.3,6.7],tucson:[20.5,6.3,6.7],cx5:[21.5,6.9,7.1],
- fortuner:[21,6.2,6.2],prado150:[22,6.6,6.3],
+ ecosport:[18,5.5,6.6],vitara:[18.75,5.8,6.7],spin:[17,5,6.3],corollacross:[21,6.7,7],modely:[28.5,10.2,7.7],
+ duster1:[19.5,5.7,6.5],sportage4:[21.75,6.5,6.7],tucson:[21.75,6.5,6.7],cx5:[23.25,7.4,7.1],
+ fortuner:[22.5,6.4,6.2],prado150:[24,7,6.3],
  // Platones
- hilux8:[19.5,5.6,5.9],frontier:[19.5,5.5,5.9],ranger:[20.5,6,6],
+ hilux8:[20.25,5.6,5.9],frontier:[20.25,5.5,5.9],ranger:[21.75,6.1,6],
  // Carga y pasajeros
  kangoo:[16.5,4.6,5.6],h1:[17,4.5,5.3],trafic:[16.5,4.3,5.2],ducato:[15.5,4,5],n300:[13.5,3.6,4.8],
  nhr:[13.5,3.2,4.6],sprinter:[15,3.5,4.6]

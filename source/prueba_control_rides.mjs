@@ -47,3 +47,12 @@ prestado.real='mazda3'
 assert.ok(rendimiento(prestado)[0]>lento[0])
 prestado.taxi=true
 assert.equal(rendimiento(prestado)[0],17.5)
+
+// Cambiar de carro se tiene que sentir: entre el camión, el de ciudad, la camioneta,
+// el sedán rápido, el eléctrico y el deportivo hay un escalón claro, y nadie pasa al deportivo.
+{
+ const topes=[{real:'nhr'},{real:'picanto3'},{real:'duster1'},{real:'prado150'},{real:'modely'},{sport:true}].map(q=>rendimiento(q)[0])
+ for(let i=1;i<topes.length;i++)assert.ok(topes[i]>=topes[i-1]+2,'Dos carros muy distintos corren casi igual')
+ const potencias=[{real:'picanto3'},{real:'mazda3'},{real:'modely'},{sport:true}].map(q=>rendimiento(q)[1])
+ for(let i=1;i<potencias.length;i++)assert.ok(potencias[i]>potencias[i-1])
+}
