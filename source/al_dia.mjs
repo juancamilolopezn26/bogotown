@@ -21,7 +21,7 @@ const carpeta=(dir,patron)=>existsSync(RAIZ+dir)?readdirSync(RAIZ+dir).filter(n=
 const CELDA=/^-?\d+_-?\d+\.bin$/
 const centro=()=>carpeta('dist/ciudad',CELDA),norte=()=>carpeta('dist/ciudad/norte',CELDA),urbanas=()=>carpeta('dist/ciudad/urbana',CELDA)
 const celdas=()=>[...centro(),...norte(),...urbanas()]
-const py=(...a)=>['uv','run','-q','--with','shapely,numpy,scipy','python',...a]
+const GEO='shapely,numpy,scipy',py=(...a)=>['uv','run','-q','--with',GEO,'python',...a]
 // Quienes dibujan torres y edificios con volumen propio.
 const MODELOS=['edificios','torres','autoNorte','autoSur','autoCentro','noroccidente','clinicaCountry','obraQuince','frentes85','andino','unilago','santafe','hacienda','bonnaventto'].map(n=>'dist/'+n+'.js')
 // El orden importa: cada paso puede leer lo que dejó el anterior.
@@ -49,7 +49,10 @@ const PASOS=[
   de:()=>['dist/casasLadera.js','source/lejania/mariposa.mjs',...celdas()],deja:()=>['dist/mariposaDatos.js']},
  {id:'arboles',que:'Copas lejanas',corre:[['node','source/lejania/arboles.mjs']],
   de:()=>[...celdas(),'dist/arborizacion.js','dist/arbolesLibres.js','dist/canchasDatos.js','source/lejania/arboles.mjs'],
-  deja:()=>['dist/arbolesIndice.js',...carpeta('dist/ciudad/arboles',/./)]}
+  deja:()=>['dist/arbolesIndice.js',...carpeta('dist/ciudad/arboles',/./)]},
+ {id:'telefono',que:'Imágenes para celular',corre:[['uv','run','-q','--with','pillow','python','source/telefono.py']],
+  de:()=>[...carpeta('dist/casas',/\.webp$/),...carpeta('dist/edificios',/\.webp$/),'source/telefono.py'],
+  deja:()=>[...carpeta('dist/casas/telefono',/./),...carpeta('dist/edificios/telefono',/./)]}
 ]
 // Sellos de caché: baratos, siempre al final y en este orden.
 const SELLOS=[['node','source/versionar_celdas.mjs'],['python3','source/versionar_modulos.py']]
@@ -66,7 +69,7 @@ const registro=existsSync(REGISTRO)?(()=>{try{return JSON.parse(readFileSync(REG
 const guardar=()=>writeFileSync(REGISTRO,'{\n'+PASOS.filter(p=>registro[p.id]).map(p=>JSON.stringify(p.id)+':'+JSON.stringify(registro[p.id])).join(',\n')+'\n}\n')
 let usarPythonLocal
 function correr([programa,...args]){
- if(programa==='uv'){
+ if(programa==='uv'&&args.includes(GEO)){
   // Reutilizar el entorno instalado evita descargas al regenerar el mapa.
   usarPythonLocal??=spawnSync('python3',['-c','from shapely import Polygon; import numpy, scipy']).status===0
   if(usarPythonLocal){programa='python3';args=args.slice(args.indexOf('python')+1)}

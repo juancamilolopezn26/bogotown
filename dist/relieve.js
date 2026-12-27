@@ -62,8 +62,14 @@ export function lejana(x,z){
  // bilineal daba una altura distinta a la cara visible entre cuatro cotas.
  const X=Math.min(700,Math.max(0,x/48+400)),Z=Math.min(1055,Math.max(0,z/48+432))
  const i=Math.min(699,X|0),j=Math.min(1054,Z|0),t=X-i,u=Z-j,k=j*701+i
- return t+u<=1?fondo[k]*(1-t-u)+fondo[k+1]*t+fondo[k+701]*u:
+ const cara=t+u<=1?fondo[k]*(1-t-u)+fondo[k+1]*t+fondo[k+701]*u:
   fondo[k+702]*(t+u-1)+fondo[k+1]*(1-u)+fondo[k+701]*(1-t)
+ // En zonas escarpadas las páginas del terreno se empalman con la cota
+ // bilineal del horizonte. Evitar crestas artificiales de varios metros
+ // cuando la diagonal se separa más de un metro de esa superficie.
+ const torsion=fondo[k]-fondo[k+1]-fondo[k+701]+fondo[k+702]
+ const peso=Math.min(1,Math.max(0,(Math.abs(torsion)-4)/2))
+ return cara+peso*torsion*(t+u<=1?t*u:(1-t)*(1-u))
 }
 // Una cuadra se arma con sólo su página cargada. Sus vértices del borde (x = 384 + 768·n, z = 269 + 768·n) ya son de la
 // vecina: si falta, el margen de 3 muestras da la misma cota hasta 16 m más allá. El horizonte quedaba hasta 1 m aparte

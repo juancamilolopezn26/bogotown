@@ -1,4 +1,5 @@
 // Gente de la ciclovía (dist/cicloviaGente.js): escribe dist/calle/ciclovia.bin.
+//   node source/personas/ciclovia.mjs trafico  escribe dist/calle/trafico.bin: los pilotos del tráfico, sin bicicletas
 //   node source/personas/ciclovia.mjs          necesita ffmpeg y cwebp; LAMINA=<carpeta> deja las láminas para verlas
 // Cada figura es la cabeza de una persona de dist/calle sobre el cuerpo de otra, con ropa deportiva (ciclovia_ropa.mjs). Todas
 // quedan en una sola tabla de puntos y una sola lámina, para dibujarse juntas en una llamada: la malla se parte en tiras de
@@ -15,8 +16,10 @@ import {abrirEquipo} from '../ciclovia/abrirEquipo.mjs'
 import {protagonista} from '../../dist/protagonista.js'
 import {simplificar} from './lejos.mjs'
 import {HUESOS,L,persona,pesoDe,islas,ajustar,pintar,tonoPiel,prendas,brillo} from './ciclovia_ropa.mjs'
-import {FIGURAS} from './ciclovia_figuras.mjs'
+import {FIGURAS as DOMINGO,PILOTOS} from './ciclovia_figuras.mjs'
+import {ponerCasco,CUADROS,cuadrado} from './cascos.mjs'
 const {abs,min,max,hypot,floor,ceil,round,sqrt,cos,sin}=Math
+const TRAFICO=process.argv[2]==='trafico',FIGURAS=TRAFICO?PILOTOS:DOMINGO
 const dist=new URL('../../dist/',import.meta.url),BALDOSA=512,COLUMNAS=4,FILAS=ceil(FIGURAS.length/COLUMNAS)
 const CERCA=2800,LEJOS=740,TIRA=6,tmp=mkdtempSync(join(tmpdir(),'ciclovia-'))
 const ESCALA=2.6,CENTRO=[1.3,.2,1.3]  // metros que cubren los 16 bits
@@ -140,6 +143,7 @@ function figura(f){
 function acomodar(g){
  const cajas=new Map()
  for(const i of new Set(g.tri)){const v=g.puntos[i],c=cajas.get(v.isla)??cajas.set(v.isla,{id:v.isla,I:v.I,zona:v.zona,a:1,b:1,c:0,d:0}).get(v.isla);c.a=min(c.a,v.uv[0]);c.b=min(c.b,v.uv[1]);c.c=max(c.c,v.uv[0]);c.d=max(c.d,v.uv[1])}
+ cajas.delete('casco')
  const lista=[...cajas.values()]
  let bien=null
  for(let e=.95;e>.2&&!bien;e-=.015){
@@ -172,7 +176,7 @@ function rellenar(g){
   if(I&&g.fotos[1]===g.fotos[0])continue
   const d=g.fotos[I],tela=new Uint8Array(L*L)
   for(let t=0;t<g.tri.length;t+=3){
-   const v=[0,1,2].map(k=>g.puntos[g.tri[t+k]]);if(v[0].I!==I&&g.fotos[0]!==g.fotos[1])continue
+   const v=[0,1,2].map(k=>g.puntos[g.tri[t+k]]);if(v[0].isla==='casco'||v[0].I!==I&&g.fotos[0]!==g.fotos[1])continue
    const [a,b,c]=v.map(p=>[p.uv[0]*L-.5,p.uv[1]*L-.5]),area=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);if(!area)continue
    const lado=(p,q,x,y)=>((q[0]-p[0])*(y-p[1])-(q[1]-p[1])*(x-p[0]))/area
    for(let y=max(0,ceil(min(a[1],b[1],c[1])));y<=min(L-1,max(a[1],b[1],c[1]));y++)for(let x=max(0,ceil(min(a[0],b[0],c[0])));x<=min(L-1,max(a[0],b[0],c[0]));x++)if(lado(a,b,x,y)>=0&&lado(b,c,x,y)>=0&&lado(c,a,x,y)>=0)tela[y*L+x]=1
@@ -185,7 +189,7 @@ function rellenar(g){
   }
  }
 }
-const AN=COLUMNAS*BALDOSA,AL=FILAS*BALDOSA,lum=Buffer.alloc(AN*AL,40),plano=[0,1,2,3].map(k=>new Float32Array(AN*AL).fill(k<2?128:k===2?0:255))
+const AN=COLUMNAS*BALDOSA,TIRITA=TRAFICO?32:0,AL=FILAS*BALDOSA+TIRITA,lum=Buffer.alloc(AN*AL,40),plano=[0,1,2,3].map(k=>new Float32Array(AN*AL).fill(k<2?128:k===2?0:255))
 function imprimir(g,k,{piezas}){
  const X0=(k%COLUMNAS)*BALDOSA,Y0=floor(k/COLUMNAS)*BALDOSA
  for(const c of piezas){
@@ -240,11 +244,16 @@ const octa=n=>{const l=abs(n[0])+abs(n[1])+abs(n[2])||1;let x=n[0]/l,y=n[1]/l;if
 // Dos texeles de 16 bits por punto: lugar y normal; lámina, huesos y pesos. Bit 15 de los huesos: prenda de abajo.
 function anotar(v){
  const w=v.w,a=w[0],b=w[1]??[a[0],0],c=w[2]??[a[0],0],pa=round(a[1]*255),pb=min(255-pa,round(b[1]*255))
- return [...v.p.map((x,i)=>max(0,min(65535,round((x+CENTRO[i])/ESCALA*16383)*4))),octa(v.n),...v.final.map(x=>max(0,min(65535,round(x*8191)*8))),a[0]|b[0]<<5|c[0]<<10|(v.zona==='pierna'?32768:0),pa|pb<<8]
+ return [...v.p.map((x,i)=>max(0,min(65535,round((x+CENTRO[i])/ESCALA*16383)*4))),octa(v.n),...v.final.map(x=>max(0,min(65535,round(x*8191)*8))),a[0]|b[0]<<5|c[0]<<10|(v.isla==='casco'?31<<5:0)|(v.zona==='pierna'?32768:0),pa|pb<<8]
 }
 
 // ---- Equipo (source/ciclovia/equipo.bin): bicicletas y accesorios en la misma forma de tabla. Segundo texel: color 565, acabado
 // (cuatro medios bytes: pintura 1, rugosidad, metal, pintura 2) y parte que gira.
+let sueltas
+const piezasSueltas=()=>{
+ if(!sueltas){let d=readFileSync(new URL('../ciclovia/equipo.bin',import.meta.url));if(d[0]===31)d=gunzipSync(d);sueltas=abrirEquipo(d.buffer.slice(d.byteOffset,d.byteOffset+d.length),T).piezas}
+ return sueltas
+}
 function equipo(){
  let d=readFileSync(new URL('../ciclovia/equipo.bin',import.meta.url));if(d[0]===31)d=gunzipSync(d)
  const {piezas}=abrirEquipo(d.buffer.slice(d.byteOffset,d.byteOffset+d.length),T),grupos={bici:[],suelto:[]}
@@ -311,8 +320,8 @@ async function pasos(clave){
 try{
  const puntos=[],fichas=[],mayor=[0,0]
  const mallas=FIGURAS.map((f,k)=>{
-  const g=figura(f);rellenar(g);const c=acomodar(g);if(!c)throw Error(f.clave+' no cabe');imprimir(g,k,c)
-  const P=Float32Array.from(g.puntos.flatMap(v=>v.p)),importa=n=>i=>{const v=g.puntos[i],z=v.zona,l=n===LEJOS;return z==='cabeza'?(v.cara?(l?12:9):l?3:4):z==='mano'?2.2:z==='pie'?(l?7:1.3):1}
+  const g=figura(f);if(f.casco)ponerCasco(g,f.casco,piezasSueltas(),i=>[(32*i+16)/AN,(FILAS*BALDOSA+16)/AL]);rellenar(g);const c=acomodar(g);if(!c)throw Error(f.clave+' no cabe');imprimir(g,k,c)
+  const P=Float32Array.from(g.puntos.flatMap(v=>v.p)),importa=n=>i=>{const v=g.puntos[i],z=v.zona,l=n===LEJOS;return z==='cabeza'?(v.cara?(l?12:9):l?3:4):z==='casco'?(l?5:3):z==='mano'?2.2:z==='pie'?(l?7:1.3):1}
   // Las copias de costura deben coincidir exactamente para que el reductor las reconozca: se redondean igual.
   for(let i=0;i<P.length;i++)P[i]=round(P[i]*1e5)/1e5
   const niveles=[CERCA,LEJOS].map(n=>tiras([...simplificar(P,Uint16Array.from(g.tri),n,importa(n),n===LEJOS)]))
@@ -327,7 +336,7 @@ try{
   fichas.push({clave:f.clave,mujer:!!f.mujer,nino:!!f.nino,pc:!!f.pc,usos:f.usos,base,escala:f.escala??1,rep:g.rep.map(r=>r.map(x=>+x.toFixed(4))),agarre:g.agarre.map(x=>+x.toFixed(4)),craneo:Object.fromEntries(Object.entries(g.cr).map(([k,v])=>[k,Array.isArray(v)?v.map(x=>+x.toFixed(4)):+v.toFixed(4)])),tintes:f.tintes})
  }
  mallas.filter(m=>!m.f.pc).forEach(anotarFigura)
- const sobre=equipo(),piezas=[],largos={bici:[],suelto:[]}
+ const sobre=TRAFICO?{}:equipo(),piezas=[],largos={bici:[],suelto:[]}
  for(const [g,lista] of Object.entries(sobre)){
   if(!lista.length)continue
   largos[g]=lista[0].niveles.map((_,n)=>max(...lista.map(p=>p.niveles[n].length)))
@@ -344,17 +353,18 @@ try{
   return readFileSync(b)
  }
  // Color, tinte y transparencia a la mitad: cuatro cuadrantes de una segunda lámina gris.
+ if(TRAFICO)CUADROS.forEach((c,i)=>{for(let y=0;y<32;y++)for(let x=0;x<32;x++){const o=(FILAS*BALDOSA+y)*AN+32*i+x,[Y,Co,Cg,m]=cuadrado(c);lum[o]=Y;plano[0][o]=Co;plano[1][o]=Cg;plano[2][o]=m;plano[3][o]=255}})
  const color=Buffer.alloc(AN*AL)
  plano.forEach((p,k)=>{for(let y=0;y<AL/2;y++)for(let x=0;x<AN/2;x++){const o=2*y*AN+2*x;color[(y+(k>>1)*AL/2)*AN+x+(k&1)*AN/2]=round((p[o]+p[o+1]+p[o+AN]+p[o+AN+1])/4)}})
  const luz=gris('luz',lum,AN,AL,'80'),tinta=gris('tinta',color,AN,AL,'78')
- const hombre=await pasos('hombre20'),mujer=await pasos('mujer08')
+ const hombre=!TRAFICO&&await pasos('hombre20'),mujer=!TRAFICO&&await pasos('mujer08')
  const bloques={...apretar(puntos),
-  giros:Int16Array.from([...hombre.giros,...mujer.giros]),caderas:Float32Array.from([...hombre.caderas,...mujer.caderas]),luz:new Uint8Array(luz),tinta:new Uint8Array(tinta)}
+  ...TRAFICO?{}:{giros:Int16Array.from([...hombre.giros,...mujer.giros]),caderas:Float32Array.from([...hombre.caderas,...mujer.caderas])},luz:new Uint8Array(luz),tinta:new Uint8Array(tinta)}
  let o=0;const sitios={},partes=[]
  for(const [n,a] of Object.entries(bloques)){sitios[n]=[o,a.byteLength];const b=Buffer.alloc(ceil(a.byteLength/4)*4);Buffer.from(a.buffer,a.byteOffset,a.byteLength).copy(b);partes.push(b);o+=b.length}
- let cabeza=JSON.stringify({tira:TIRA,largo:mayor,largos,corte,lado:[AN,AL],piezas,escala:ESCALA,centro:CENTRO,pasos:PASOS.map(p=>[p[0],p[1]]),zancadas:[hombre.zancada,mujer.zancada],figuras:fichas,sitios});cabeza+=' '.repeat((4-Buffer.byteLength(cabeza)%4)%4)
+ let cabeza=JSON.stringify({tira:TIRA,largo:mayor,largos,corte,lado:[AN,AL],piezas,escala:ESCALA,centro:CENTRO,pasos:PASOS.map(p=>[p[0],p[1]]),zancadas:TRAFICO?[]:[hombre.zancada,mujer.zancada],figuras:fichas,sitios});cabeza+=' '.repeat((4-Buffer.byteLength(cabeza)%4)%4)
  const largo=Buffer.alloc(4);largo.writeUInt32LE(Buffer.byteLength(cabeza))
  const crudo=Buffer.concat([largo,Buffer.from(cabeza),...partes]),final=gzipSync(crudo,{level:9})
- writeFileSync(new URL('calle/ciclovia.bin',dist),final)
- console.log('ciclovia.bin',(final.length/1024).toFixed(),'KB ·',puntos.length/8,'puntos · láminas',(luz.length/1024).toFixed(),'y',(tinta.length/1024).toFixed(),'KB · tiras',mayor.map(x=>x/TIRA).join(' y '))
+ const nombre=TRAFICO?'trafico.bin':'ciclovia.bin';writeFileSync(new URL('calle/'+nombre,dist),final)
+ console.log(nombre,(final.length/1024).toFixed(),'KB ·',puntos.length/8,'puntos · láminas',(luz.length/1024).toFixed(),'y',(tinta.length/1024).toFixed(),'KB · tiras',mayor.map(x=>x/TIRA).join(' y '))
 }finally{rmSync(tmp,{recursive:true,force:true})}

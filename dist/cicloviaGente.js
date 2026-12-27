@@ -4,8 +4,9 @@
 // `pintar` recibe los actores de cicloviaFlujo.js y no crea objetos.
 import {esqueleto,ciclista,tallaBici,sentado,aPie,patinador,patineta} from './cicloviaPoses.js'
 const {abs,atan,atan2,cos,floor,hypot,max,min,sin,sqrt,PI}=Math
-const G=PI*2,paso=t=>t<0?0:t>1?1:t*t*(3-2*t),ANCHO=1024,HUESOS=17,POR_FILA=16,ESTRENO=8
-const ceder=()=>globalThis.scheduler?.yield?.()??new Promise(r=>setTimeout(r,0))
+const G=PI*2,paso=t=>t<0?0:t>1?1:t*t*(3-2*t),HUESOS=17,ESTRENO=8
+export const ANCHO=1024,POR_FILA=16
+export const ceder=()=>globalThis.scheduler?.yield?.()??new Promise(r=>setTimeout(r,0))
 
 async function descargar(){
  const r=await fetch(new URL('./calle/ciclovia.bin',import.meta.url),{priority:'low'})
@@ -48,7 +49,7 @@ export function* secuencias(q,f,e,bicis){
  }
 }
 
-const COMUN=ancho=>`uniform highp usampler2D puntosC;uniform highp sampler2D posesC;
+export const COMUN=ancho=>`uniform highp usampler2D puntosC;uniform highp sampler2D posesC;
 uvec4 puntoC(int i,int k){i=i*2+k;return texelFetch(puntosC,ivec2(i%${ancho},i/${ancho}),0);}
 mat3x4 huesoC(float h,ivec2 f,float k){
  ivec2 a=ivec2((f.x%${POR_FILA})*${HUESOS*3}+int(h)*3,f.x/${POR_FILA}),b=ivec2((f.y%${POR_FILA})*${HUESOS*3}+int(h)*3,f.y/${POR_FILA});
@@ -60,6 +61,35 @@ vec3 colorC(float c){return vec3(floor(c/65536.),mod(floor(c/256.),256.),mod(c,2
 `
 const TRAMA=`if(abs(asomaC)<.999){float r=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(asomaC>0.?r>asomaC:r<=1.+asomaC)discard;}
 `
+// Tabla de puntos en una textura (también la de pilotosTrafico.js).
+export async function tablaPuntos(T,q,N,pausa=ceder){
+ // Los puntos vienen sin repetir y como diferencias (`apretar` en el generador).
+ const NT=q.puestos.length/2,U=q.distintos.length/16,filas=Math.ceil(N/(ANCHO/2)),datos=new Uint16Array(ANCHO*filas*4),unicos=new Uint16Array(U*8)
+ let t=performance.now()
+ for(let c=0;c<8;c++){
+  for(let i=0,a=0;i<U;i++){const z=q.distintos[2*c*U+i]|q.distintos[(2*c+1)*U+i]<<8;a=a+(z>>>1^-(z&1))&65535;unicos[i*8+c]=a}
+  if(performance.now()-t>3){await pausa();t=performance.now()}
+ }
+ for(let i=0,u=0;i<N;i++){
+  const r=q.puestos[i]|q.puestos[NT+i]<<8,o=(r?u-r:u++)*8;for(let k=0;k<8;k++)datos[i*8+k]=unicos[o+k]
+  if(!(i&8191)&&performance.now()-t>3){await pausa();t=performance.now()}
+ }
+ const puntos=new T.DataTexture(datos,ANCHO,filas,T.RGBAIntegerFormat,T.UnsignedShortType);puntos.internalFormat='RGBA16UI';puntos.needsUpdate=true;return puntos
+}
+export async function laminaGris(T,bytes,telefono,liberables){
+  const blob=new Blob([bytes],{type:'image/webp'})
+  let foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
+  if(telefono){const w=foto.width>>1,h=foto.height>>1;foto.close();foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none',resizeWidth:w,resizeHeight:h,resizeQuality:'medium'})}
+  const t=new T.Texture(foto);liberables.push(t);t.format=T.RedFormat;t.flipY=false;t.anisotropy=telefono?1:4;t.needsUpdate=true
+  // En celular no se guarda otra copia de lo que ya está en la GPU (soltar.js).
+  if(telefono)t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:foto.width,height:foto.height};foto.close()}
+  return t
+}
+export function indiceTiras(T,n,tira){
+  const t=n/tira,I=new (n>65535?Uint32Array:Uint16Array)(t*(tira-2)*3);let o=0
+  for(let s=0;s<t;s++)for(let k=0;k<tira-2;k++){const a=s*tira+k;I[o++]=a;I[o++]=a+1+(k&1);I[o++]=a+2-(k&1)}
+  return new T.BufferAttribute(I,1)
+ }
 // En estas clases va un niño: solo en su bicicleta o en la silla de un adulto. A pie, en patines y en patineta sólo hay adultos.
 // Quien reparta a la gente los retira cerca de carros y tiros.
 export const esNino=a=>a.clase==='biciNino'||a.clase==='biciSilla'
@@ -75,27 +105,8 @@ async function armar({T,scene,altura,telefono=false,traer=descargar,suelo},liber
  raiz.name='Gente de la ciclovía'
  raiz.userData.figuraSol=raiz.userData.anticiparMateriales=true
  // ---- Texturas
- // Los puntos vienen sin repetir y como diferencias (`apretar` en el generador).
- const NT=q.puestos.length/2,N=telefono?q.corte:NT,U=q.distintos.length/16,filas=Math.ceil(N/(ANCHO/2)),datos=new Uint16Array(ANCHO*filas*4),unicos=new Uint16Array(U*8)
- let t=performance.now()
- for(let c=0;c<8;c++){
-  for(let i=0,a=0;i<U;i++){const z=q.distintos[2*c*U+i]|q.distintos[(2*c+1)*U+i]<<8;a=a+(z>>>1^-(z&1))&65535;unicos[i*8+c]=a}
-  if(performance.now()-t>3){await ceder();t=performance.now()}
- }
- for(let i=0,u=0;i<N;i++){
-  const r=q.puestos[i]|q.puestos[NT+i]<<8,o=(r?u-r:u++)*8;for(let k=0;k<8;k++)datos[i*8+k]=unicos[o+k]
-  if(!(i&8191)&&performance.now()-t>3){await ceder();t=performance.now()}
- }
- const puntos=new T.DataTexture(datos,ANCHO,filas,T.RGBAIntegerFormat,T.UnsignedShortType);puntos.internalFormat='RGBA16UI';puntos.needsUpdate=true;liberables.push(puntos)
- const lamina=async bytes=>{
-  const blob=new Blob([bytes],{type:'image/webp'})
-  let foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
-  if(telefono){const w=foto.width>>1,h=foto.height>>1;foto.close();foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none',resizeWidth:w,resizeHeight:h,resizeQuality:'medium'})}
-  const t=new T.Texture(foto);liberables.push(t);t.format=T.RedFormat;t.flipY=false;t.anisotropy=telefono?1:4;t.needsUpdate=true
-  // En celular no se guarda otra copia de lo que ya está en la GPU (soltar.js).
-  if(telefono)t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:foto.width,height:foto.height};foto.close()}
-  return t
- }
+ const N=telefono?q.corte:q.puestos.length/2,puntos=await tablaPuntos(T,q,N);liberables.push(puntos)
+ const lamina=bytes=>laminaGris(T,bytes,telefono,liberables)
  const luz=await lamina(q.luz),tinta=await lamina(q.tinta)
  // ---- Poses
  const bicis={},sueltos={};for(const p of q.piezas)(p.grupo==='bici'?bicis:sueltos)[p.nombre]=p
@@ -134,7 +145,7 @@ async function armar({T,scene,altura,telefono=false,traer=descargar,suelo},liber
  liberables.push(poses)
  if(telefono)for(const t of [puntos,poses])t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:t.image.width,height:t.image.height,data:null}}
  // Bytes en la GPU, con los niveles de las láminas (los perros suman 2,7 MB en computador y 1,7 en celular).
- const memoria=datos.byteLength+medias.byteLength+2*q.lado[0]*q.lado[1]*4/3/(telefono?4:1)+(telefono?1.7e6:2.7e6)
+ const memoria=puntos.image.width*puntos.image.height*8+medias.byteLength+2*q.lado[0]*q.lado[1]*4/3/(telefono?4:1)+(telefono?1.7e6:2.7e6)
  // ---- Materiales
  const uniformes={puntosC:{value:puntos},posesC:{value:poses},luzC:{value:luz},tintaC:{value:tinta},escalaC:{value:new T.Vector4(...q.centro,q.escala)},
   ejesC:{value:Object.values(bicis).filter(p=>p.anclas.biela).map(({anclas:a})=>new T.Vector4(a.ejeTras[0],a.ejeTras[1],a.ejeDel[1],a.largoBiela))},
@@ -204,11 +215,7 @@ vec3 girarC(vec3 p,int parte,bool punto){
  }
  const mP=material('ciclovia-persona',persona,.78),mE=material('ciclovia-equipo',cosa,.5)
  // ---- Mallas: el índice de las tiras es el mismo para todos.
- const patron=n=>{
-  const t=n/q.tira,I=new (n>65535?Uint32Array:Uint16Array)(t*(q.tira-2)*3);let o=0
-  for(let s=0;s<t;s++)for(let k=0;k<q.tira-2;k++){const a=s*q.tira+k;I[o++]=a;I[o++]=a+1+(k&1);I[o++]=a+2-(k&1)}
-  return new T.BufferAttribute(I,1)
- }
+ const patron=n=>indiceTiras(T,n,q.tira)
  const vacio=new T.BufferAttribute(new Float32Array(3),3),vacias=new T.BufferAttribute(new Float32Array(3),3)
  const agregar=(nombre,largo,cupo,[m,d],atributos,g=new T.BufferGeometry())=>{
   if(largo){g.setIndex(patron(largo));g.setAttribute('position',vacio);g.setAttribute('normal',vacias)}

@@ -79,6 +79,14 @@ function pie(P,a,p,baja,abre=0,polo=null,suela=0){
  const {rep,alto}=P.e,s=rep[a][0]>0?1:-1,R=por(ry(-s*abre),rx(-baja)),t=rep[a+2],bola=[0,-t[1]-suela,-.118*alto]
  P.estirar(a,resta(p,girar(R,bola)),polo??[s*.1,0,-1],RODILLA);P.R[a+2]=R
 }
+// Al detenerse: cuánto empinar el pie izquierdo para que llegue al piso en `p` y cuánto queda faltando.
+function alcanzar(e,cadera,p,abre,tope){
+ const h=[cadera[0]-abs(e.rep[11][0]),cadera[1],cadera[2]];let baja=.1,falta=0
+ for(;;baja+=.05){
+  const t=resta(p,girar(por(ry(abre),rx(-baja)),[0,-e.rep[13][1],-.118*e.alto])),l=hypot(...resta(t,h))
+  falta=l-e.pierna*.99;if(falta<=0||baja>=tope)return [baja,max(0,falta*l/max(.3,h[1]-t[1]))]
+ }
+}
 function tronco(P,cadera,pelvis,espalda,{ladeo=0,vuelta=0,mira=0,cabeza=0,cuello=.5}={}){
  P.J[0]=cadera;P.R[0]=por(rz(ladeo),por(ry(vuelta),rx(-pelvis)))
  P.poner(1,por(rz(ladeo*.4),por(ry(vuelta*.3),rx(-lerp(pelvis,espalda,.55)))))
@@ -94,6 +102,10 @@ export function tallaBici(e,b){
  const pierna=e.pierna*.972+e.rep[13][1]*.93-.085*e.alto*.96
  return max(.6,min(1.05,abajo/pierna))
 }
+// Hacia dónde queda el pulgar derecho en el puño del manubrio.
+function haciaPulgar(b){
+ const v=uno(b.ejePuno);return (abs(v[2])+max(0,v[1])>.75?v[2]>.2||v[1]<0:v[0]>0)?v.map(x=>-x):v
+}
 export function ciclista(e,b,k,f,{de='pedalea',lado=1}={}){
  const P=new Pose(e),a=2*PI*f,esc=v=>v.map(x=>x/k),[,sy,sz]=b.sillin,[by,bz]=b.biela,L=b.largoBiela
  const base=b.tronco*G,parado=de==='sube',quieto=de==='espera'
@@ -106,7 +118,7 @@ export function ciclista(e,b,k,f,{de='pedalea',lado=1}={}){
  // Si la pierna no alcanza el pedal de abajo, se sienta un poco más bajo.
  const falta=hypot(sy+.02-(by-L),sz-bz+.02)/k-(e.pierna*.985+e.rep[13][1]*.93-isquion*.96);if(!parado&&!quieto&&falta>0)c[1]-=min(.05,falta)
  // Pie de cada lado: dónde va la bola, cuánto baja la punta y a qué distancia queda el tobillo de la cadera.
- const pisa=u=>{const fp=(u>0?f:f+.5)%1,baja=parado?.3+.12*cos(2*PI*(fp-.7)):.15+.17*cos(2*PI*(fp-.78));return [esc([u*b.pedalX,by+u*L*cos(a)+(b.altoPedal??.012),bz-u*L*sin(a)]),baja]}
+ const pisa=u=>{const fp=(u>0?f:f+.5)%1,baja=parado?.3+.12*cos(2*PI*(fp-.7)):.15+.17*cos(2*PI*(fp-.78));return [esc([u*(u<0?b.pedalIzq??b.pedalX:b.pedalX),by+u*L*cos(a)+(b.altoPedal??.012),bz-u*L*sin(a)]),baja]}
  if(!quieto)for(let v=0;v<8;v++){
   let baja=0
   for(const u of [1,-1]){
@@ -115,6 +127,8 @@ export function ciclista(e,b,k,f,{de='pedalea',lado=1}={}){
   }
   if(!baja)break;c[1]-=baja
  }
+ // Detenido se baja del sillín lo que haga falta para pisar.
+ const t=.12,piso=esc([-.33*cos(t)*k,.33*sin(t)*k+.004,sz-.2]),[empina,sobra]=quieto?alcanzar(e,c,piso,.25,.3):[0,0];c[1]-=min(.14,sobra)
  const cadera=suma(c,girar(rx(-pelvis),[0,centro[1],centro[2]]))
  // La espalda se inclina lo necesario para que los brazos lleguen con el codo apenas doblado.
  const puños=[b.punoDer,b.punoIzq].map(esc),brazo=e.brazo+e.antebrazo,flexion=b.tronco>36?.93:b.tronco>20?.94:.955
@@ -127,8 +141,7 @@ export function ciclista(e,b,k,f,{de='pedalea',lado=1}={}){
   if(d>brazo*flexion)lo=m;else hi=m
  }
  tronco(P,cadera,pelvis,(lo+hi)/2,op)
- const der=uno(b.ejePuno),t=v=>abs(v[2])+max(0,v[1])>.75?(v[2]>.2||v[1]<0?v.map(x=>-x):v):(v[0]>0?v.map(x=>-x):v)
- const pulgar=t(der),espejo=[-pulgar[0],pulgar[1],pulgar[2]],polo=s=>b.tronco>36?[s*.35,-1,.25]:[s*.75,-1,.45]
+ const pulgar=haciaPulgar(b),espejo=[-pulgar[0],pulgar[1],pulgar[2]],polo=s=>b.tronco>36?[s*.35,-1,.25]:[s*.75,-1,.45]
  if(de==='bebe'){
   const boca=suma(P.J[4],girar(P.R[4],[0,.045*e.alto,-.115*e.alto])),q=suma(boca,[.05,-.075,-.07])
   manoLibre(P,D,suma(q,[.045,-.05,.02]),[.8,-.7,.1],[-.35,.75,-.35],[-.5,.1,.8])
@@ -140,10 +153,41 @@ export function ciclista(e,b,k,f,{de='pedalea',lado=1}={}){
  for(const [h,s] of [[PD,1],[PI_,-1]]){
   if(quieto&&s<0){
    // El pie izquierdo en el piso; la bicicleta se ladea hacia ese lado (lo hace quien la dibuja).
-   const t=.12;pie(P,h,esc([-.33*cos(t)*k,.33*sin(t)*k+.004,sz-.2]),.1,.25);continue
+   pie(P,h,piso,empina,.25);continue
   }
   const [p,punta]=pisa(s);pie(P,h,p,quieto?.05:punta,.09,[s*.09+.03*s*cos(a),0,-1])
  }
+ return P
+}
+// En moto: sentado, manos en los puños y pies en los estribos o el piso. Quieto baja el pie izquierdo al suelo.
+export function motorista(e,b,{quieto=false}={}){
+ const P=new Pose(e),[,sy,sz]=b.sillin,pelvis=.08,isquion=.088*e.alto,centro=resta(e.rep[0],[0,e.rep[11][1],e.rep[11][2]])
+ const c=[quieto?-.03:0,sy+isquion*.97,sz-isquion*sin(pelvis)*.8],[py,pz]=b.pies,t=.07,piso=[-.25*cos(t),.25*sin(t)+.004,min(pz,sz-.1)],[empina,sobra]=quieto?alcanzar(e,c,piso,.2,.6):[0,0]
+ c[1]-=min(.06,sobra)
+ const cadera=suma(c,girar(rx(-pelvis),[0,centro[1],centro[2]]))
+ const puños=[b.punoDer,b.punoIzq],brazo=(e.brazo+e.antebrazo)*.9,D=e.rep[5][0]>0?5:8,op={cabeza:.05,cuello:.55}
+ let lo=-.05,hi=1.1
+ for(let i=0;i<18;i++){
+  const m=(lo+hi)/2;tronco(P,cadera,pelvis,m,op)
+  const h=suma(P.J[2],girar(P.R[2],resta(e.rep[D],e.rep[2])));if(hypot(...resta(suma(puños[0],[0,.045,.085]),h))>brazo)lo=m;else hi=m
+ }
+ tronco(P,cadera,pelvis,(lo+hi)/2,op)
+ const pulgar=haciaPulgar(b)
+ for(const h of [5,8]){const u=e.rep[h][0]>0?1:-1;empuñar(P,h,puños[u>0?0:1],[u*pulgar[0],pulgar[1],pulgar[2]],[u*.7,-1,.35],.25)}
+ for(const h of [11,14]){
+  const u=e.rep[h][0]>0?1:-1
+  if(quieto&&u<0)pie(P,h,piso,empina,.2,[-.25,.2,-1])
+  else pie(P,h,[u*b.pieX,py,pz],.04,.1,[u*.16,.3,-1])
+ }
+ return P
+}
+// Quien cayó de la bicicleta o la moto: la cadera donde iba, el cuerpo flojo, brazos adelante y piernas a medio estirar. El giro hasta
+// el piso lo pone rodantes.js.
+export function tendido(e,b){
+ const P=new Pose(e),[,sy,sz]=b.sillin,A=e.alto,centro=resta(e.rep[0],[0,e.rep[11][1],e.rep[11][2]]),c=[0,sy+.085*A,sz-.02]
+ tronco(P,suma(c,girar(rx(-.1),[0,centro[1],centro[2]])),.1,.3,{vuelta:.15,cabeza:.25,mira:.2})
+ for(const h of [5,8]){const u=e.rep[h][0]>0?1:-1,o=suma(P.J[2],girar(P.R[2],resta(e.rep[h],e.rep[2])));manoLibre(P,h,suma(o,[-u*.03,-.2*A,-(u>0?.38:.3)*A]),[u*.25,-1,.3],[0,-.2,-1],[-u,.3,0])}
+ for(const h of [11,14]){const u=e.rep[h][0]>0?1:-1;pie(P,h,[u*.12,c[1]-(u>0?.74:.62)*A,c[2]-(u>0?.12:.34)*A],.5,.15,[u*.15,0,-1])}
  return P
 }
 // El niño que va en la silla: sentado, piernas adelante y manos en la barra.

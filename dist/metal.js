@@ -1,4 +1,4 @@
-import {vidrioGLSL,conectar} from './optica.js'
+import {vidrioGLSL,conectar,caminoReflejo} from './optica.js'
 import {brillo} from './brillo.js'
 import {ShaderChunk} from './three.module.min.js'
 
@@ -48,11 +48,11 @@ export function reflejar(material,sonda,barniz=false,propio=false){
  if(!sonda?.value||!material?.envMap)return material
  material.userData.espejo=true
  const previo=material.onBeforeCompile,clave=material.customProgramCacheKey()
- material.customProgramCacheKey=()=>clave+(barniz?'-barniz':'-calle')
+ material.customProgramCacheKey=()=>clave+(barniz?'-barniz':'-calle')+(propio===true?'-propio':'')
  material.onBeforeCompile=function(shader,renderer){
   previo.call(this,shader,renderer)
   conectar(shader,sonda,propio)
-  shader.fragmentShader=(barniz?'#define BARNIZ_AUTO\n':'')+vidrioGLSL+'\n'+shader.fragmentShader.replace('#include <envmap_fragment>',mezcla)
+  shader.fragmentShader=(barniz?'#define BARNIZ_AUTO\n':'')+caminoReflejo(propio)+vidrioGLSL+'\n'+shader.fragmentShader.replace('#include <envmap_fragment>',mezcla)
   if(brillo.activo)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_phong_pars_fragment>',fong())
  }
  return material

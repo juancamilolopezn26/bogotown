@@ -4,6 +4,7 @@
 import {T,scene} from './render.js'
 import {ubicarAuto} from './cars.js'
 import {autoReal,autoListo,placasReales,datosAuto} from './autosReales.js'
+import {PEDALEO,mostrarPiloto} from './jinete.js'
 const pi=Math.PI
 export const rides=[]
 const modelos=[
@@ -67,6 +68,58 @@ function ruedaReal(clave,signo){
  ruedasReales.set(clave+signo,rueda={geo,cy,cz,radio:(y1-y0)/2})
  return rueda
 }
+// Las bielas y los pedales vienen quietos dentro de la pieza "moldura". Se separan una vez por modelo, por índices y sin
+// copiar vértices, para que giren con los pies de la persona. fase: ángulo en que los dejó el modelo; corte: desde qué
+// distancia al centro, a derecha e izquierda, es pedal y no biela; plato: hasta dónde llega lo que no gira.
+const BIELAS={
+ biciurbana:{eje:[.295,.102],largo:.1785,fase:pi,pedales:[.12,.12],corte:[.075,.075],plato:.07,alto:.0085},
+ bicimtb:{eje:[.3205,.1238],largo:.1765,fase:-pi/2,pedales:[.163,.119],corte:[.125,.08],plato:.095,alto:.012}
+}
+const bielasReales=new Map()
+function bielaReal(clave){
+ if(bielasReales.has(clave))return bielasReales.get(clave)
+ const {eje,corte,plato}=BIELAS[clave],g=autoReal(clave,true).partes.moldura,P=g.attributes.position.array,I=g.index.array,n=P.length/3
+ // Piezas sueltas: triángulos que comparten vértices en el mismo sitio.
+ const grupo=Int32Array.from({length:n},(_,i)=>i),raiz=i=>{while(grupo[i]!==i)i=grupo[i]=grupo[grupo[i]];return i},sitios=new Map()
+ for(let i=0;i<n;i++){
+  const k=Math.round(P[3*i]*4000)+','+Math.round(P[3*i+1]*4000)+','+Math.round(P[3*i+2]*4000),j=sitios.get(k)
+  if(j===undefined)sitios.set(k,i);else grupo[raiz(i)]=raiz(j)
+ }
+ for(let t=0;t<I.length;t+=3){grupo[raiz(I[t])]=raiz(I[t+1]);grupo[raiz(I[t+1])]=raiz(I[t+2])}
+ const lejos=new Float32Array(n),ancho=new Float32Array(n)
+ for(let i=0;i<n;i++){
+  const r=raiz(i);lejos[r]=Math.max(lejos[r],Math.hypot(P[3*i+1]-eje[0],P[3*i+2]-eje[1]));ancho[r]=Math.max(ancho[r],Math.abs(P[3*i]))
+ }
+ const partes=[[],[],[],[]] // lo demás, bielas, pedal derecho, pedal izquierdo
+ for(let t=0;t<I.length;t+=3){
+  const r=raiz(I[t]),x=[0,1,2].map(k=>P[3*I[t+k]]),lado=x[0]>0?0:1
+  partes[lejos[r]>.25||ancho[r]<plato?0:x.every(v=>Math.abs(v)>=corte[lado])?2+lado:1].push(I[t],I[t+1],I[t+2])
+ }
+ const hechas=partes.map(indices=>{
+  const q=new T.BufferGeometry();q.attributes=g.attributes;q.setIndex(indices);q.boundingSphere=g.boundingSphere;q.boundingBox=g.boundingBox
+  return q
+ })
+ bielasReales.set(clave,hechas)
+ return hechas
+}
+// Pone los pedales de verdad en `angulo`; sin ángulo, la bicicleta vuelve a quedar como llegó.
+function girarBielas(root,clave,angulo){
+ const d=root.userData,entera=d.piezas?.find(m=>m.userData.moldura)
+ if(!entera)return
+ if(angulo==null){
+  for(const m of d.bielas??[])m.visible=false
+  entera.geometry=autoReal(clave,true).partes.moldura
+  return
+ }
+ const [resto,...sueltas]=bielaReal(clave),{eje:[y,z],largo,fase}=BIELAS[clave]
+ // Al cambiar la malla lejana por la cercana las piezas son otras.
+ if(d.bielas?.[0]?.parent!==root)d.bielas=sueltas.map(g=>{const m=new T.Mesh(g,entera.material);m.receiveShadow=true;root.add(m);d.piezas.push(m);return m})
+ entera.geometry=resto
+ const [brazos,...pedales]=d.bielas,giro=angulo-fase,c=Math.cos(giro),s=Math.sin(giro)
+ for(const m of d.bielas)m.visible=true
+ brazos.rotation.x=-giro;brazos.position.set(0,y-y*c-z*s,z+y*s-z*c)
+ pedales.forEach((m,i)=>{const u=i?-1:1;m.position.set(0,u*largo*(Math.cos(angulo)-Math.cos(fase)),-u*largo*(Math.sin(angulo)-Math.sin(fase)))})
+}
 // Viste el vehículo con la malla real. El nivel lejano ya está en memoria y
 // se usa de entrada; al llegar el cercano se cambian las piezas y las ruedas
 // pasan a ser mallas propias que giran.
@@ -77,8 +130,9 @@ function vestir(root,clave,color,detalle){
  const piezas=root.userData.piezas=[]
  const pon=(geo,material,padre=root)=>{
   const m=new T.Mesh(geo,material);m.receiveShadow=true;padre.add(m);piezas.push(m)
+  return m
  }
- for(const [parte,geo] of Object.entries(base.partes))if(parte!=='rin')pon(geo,parte==='chapa'?pinturaReal(color):acabadoReal(parte))
+ for(const [parte,geo] of Object.entries(base.partes))if(parte!=='rin')pon(geo,parte==='chapa'?pinturaReal(color):acabadoReal(parte)).userData.moldura=detalle&&parte==='moldura'
  if(detalle){
   root.userData.wheels.forEach((w,i)=>{
    const {geo,cy,cz,radio}=ruedaReal(clave,i?1:-1)
@@ -221,6 +275,8 @@ function articular(tramos,r,peso,apoyo,alzar){
   }
  }
 }
+// Centro del puño derecho donde el de la ficha queda por encima del manubrio.
+const PUÑOS={crypton:[.25,.875,-.195],nmax:[.265,1,-.145],fz:[.255,1.022,-.232]}
 function build(spec,paint,buildId){
  const root=new T.Group(),rider=new T.Group(),wheels=[]
  const moto=spec.tipo==='moto',city=spec.forma==='urbana',classic=spec.forma==='classic'
@@ -524,7 +580,16 @@ function build(spec,paint,buildId){
   pedalear(0)
  }
  root.userData.cadera=hip
- root.userData.articular=(r,peso,apoyo,alzar)=>articular(tramos,r,peso,apoyo,alzar)
+ // Anclas para sentar a una persona de verdad (jinete.js), en metros: x a la derecha y el frente hacia −z.
+ const puño=PUÑOS[spec.malla]&&real?PUÑOS[spec.malla]:[hx,handleY+.035,handleZ+.04],B=real&&!moto?BIELAS[spec.malla]:null
+ root.userData.montura={clave:real?spec.malla:spec.forma+spec.tipo,moto,sillin:[0,saddle,sz],punoDer:puño,punoIzq:[-puño[0],puño[1],puño[2]],ejePuno:[.93,-.03,.36],
+  ...moto?{pies:real?[crank[1]+.02,crank[2]]:[.352,.04],pieX:real?px+.015:.182}:B?{biela:B.eje,largoBiela:B.largo,pedalX:B.pedales[0],pedalIzq:B.pedales[1],altoPedal:B.alto}:{biela:[crank[1],crank[2]],largoBiela:.148,pedalX:px,altoPedal:.013},...moto?null:{tronco:city?12:28}}
+ if(B)root.userData.girarBielas=angulo=>girarBielas(root,spec.malla,angulo)
+ root.userData.articular=(r,peso,apoyo,alzar)=>{
+  root.userData.soltura=peso
+  // La figura se tiende ella sola (pilotosTrafico.js).
+  if(!peso||root.userData.jinete!=='figura')articular(tramos,r,peso,apoyo,alzar)
+ }
  Object.assign(root.userData,{ride:true,build:buildId,wheels,rider,pedalear,real:real?spec.malla:null})
  // Su sombra se dibuja en cada cuadro con los demás actores (sombras.js). El
  // mapa de la ciudad sólo se renueva cada 8 m: allí quedaría una copia atrasada.
@@ -544,7 +609,7 @@ export function createRides(){
   const semibatalla=real?datosAuto(real).ejes[3]:spec.tipo==='bike'?.54:.655
   // Andén oriental de la carrera 16, con la salida hacia la calzada.
   const origen={x:4.7,z:[-127,-129.6,-132.2,-144,-146.8,-149.6,-152.4,-155.2,-158,-160.8,-163.6,-166.4,-169.2][i],a:-1.26}
-  const q={ride:true,id:i,modelo:real&&spec.real||spec.nombre,pendiente:real,tipo:spec.tipo,carga:spec.carga,dimensiones:{x:.05,z:-semibatalla,w:semibatalla},origen,...origen,obj,color:paint,tomado:false}
+  const q={ride:true,id:i,spec:i,modelo:real&&spec.real||spec.nombre,pendiente:real,tipo:spec.tipo,carga:spec.carga,dimensiones:{x:.05,z:-semibatalla,w:semibatalla},origen,...origen,obj,color:paint,tomado:false}
   obj.userData.auto=true;pose(q)
   scene.add(obj);rides.push(q)
  })
@@ -559,14 +624,15 @@ export function pose(q){if(q?.ride){
  // Antes de instalar pisos.js el andén inicial está a 30,1 cm del MDT.
  if(q.apoyo==null)q.obj.position.y+=.301-.187
  q.inclinacionVial=q.obj.rotation.x
- q.obj.userData.rider.visible=!!q.tomado
- q.obj.userData.pedalear?.(q.obj.userData.wheels[0].rotation.x*(-.48))
+ mostrarPiloto(q)
+ // Escondido no hace falta moverle las piernas.
+ if(!q.jinete&&!q.horneado)q.obj.userData.pedalear?.(q.obj.userData.wheels[0].rotation.x*PEDALEO)
 }}
 // Al dejar una montura del tráfico se puede volver a subir mientras siga
 // en el sector visible. Fuera de él se reutiliza su modelo en la flota.
 export function devolverPiloto(p,i){
  const [q]=rides.splice(i,1)
- Object.assign(q,{delTrafico:false,tomado:true,activo:false,ocultaCapo:false,nivel:0,
+ Object.assign(q,{delTrafico:false,tomado:true,jinete:false,activo:false,ocultaCapo:false,nivel:0,
   vuelco:null,px:null,pz:null,espera:0,bloqueado:0,marcha:0})
  q.obj.visible=false
  p.movilidad.ligeros.push(q)
@@ -600,16 +666,37 @@ export function updateRides(player){
   const d=q.tomado?-1:Math.hypot(q.x-player.x,q.z-player.z)
   if(q.delTrafico&&d>=190){devolverPiloto(player,i);continue}
   q.obj.visible=!q.ocultaCapo&&d<190
-  q.obj.userData.rider.visible=!!q.tomado
+  mostrarPiloto(q)
   considerar(q,d)
  }
  for(const q of player.movilidad?.ligeros??[])considerar(q,q.activo?Math.hypot(q.x-player.x,q.z-player.z):Infinity)
+ for(const q of ajenas)considerar(q,q.obj.visible?Math.hypot(q.x-player.x,q.z-player.z):Infinity)
  if(candidata&&vestir(candidata.obj,candidata.pendiente,candidata.color,true))candidata.pendiente=null
  // Uno por cuadro, el más lejano primero.
  else if(lejana&&vestir(lejana.obj,lejana.obj.userData.real,lejana.color,false))lejana.pendiente=lejana.obj.userData.real
  return !!candidata
 }
 const LEJOS=80
+
+// Motos y bicicletas de los demás jugadores en línea: siempre con su piloto y sin poder tomarlas.
+const ajenas=[]
+export function monturaAjena(id){
+ const spec=modelos[id];if(!spec)return null
+ const obj=build(spec,spec.color,id),real=obj.userData.real,mitad=real?datosAuto(real).ejes[3]:spec.tipo==='bike'?.54:.655
+ const q={ride:true,ajena:true,tipo:spec.tipo,pendiente:real,color:spec.color,tomado:true,obj,dimensiones:{x:.05,z:-mitad,w:mitad},x:0,z:0,a:0,nivel:0,marcha:0}
+ obj.visible=false;scene.add(obj);ajenas.push(q)
+ return q
+}
+export function quitarMonturaAjena(q){const i=ajenas.indexOf(q);if(i>=0)ajenas.splice(i,1);scene.remove(q.obj)}
+
+// La gente de verdad sobre esas monturas se pide ya entrado al juego. Si la red falla, se insiste cada 20 s.
+let gente=null,pidiendo=false,espera=0
+export function pintarPilotos(ligeros,camara,dt,telefono){
+ if(gente){gente.pintar(camara,dt);return}
+ if(pidiendo||(espera-=dt)>0)return
+ pidiendo=true
+ import('./pilotosTrafico.js').then(m=>m.pilotosTrafico({T,scene,ligeros,telefono})).then(r=>{gente=r},e=>{console.warn('Pilotos del tráfico',e);espera=20}).finally(()=>{pidiendo=false})
+}
 
 // Pilotos independientes. Comparten los acabados, nunca los huesos o
 // la posición de las bicicletas y motos que puede tomar el jugador.
@@ -620,7 +707,7 @@ export function pilotos(mobile){
  return flota.slice(0,mobile?8:13).map((id,i)=>{
   const spec=modelos[id],obj=build(spec,spec.color,id)
   const real=obj.userData.real,mitad=real?datosAuto(real).ejes[3]:spec.tipo==='bike'?.54:.655
-  const q={ride:true,tipo:spec.tipo,pendiente:real,color:spec.color,tomado:true,obj,dimensiones:{x:.05,z:-mitad,w:mitad},
+  const q={ride:true,spec:id,tipo:spec.tipo,pendiente:real,color:spec.color,tomado:true,obj,dimensiones:{x:.05,z:-mitad,w:mitad},
    activo:false,marcha:0,nivel:0,turno:i,espera:0,modelo:real&&spec.real||spec.nombre,carga:spec.carga}
   obj.visible=false;obj.userData.auto=true;scene.add(obj)
   return q

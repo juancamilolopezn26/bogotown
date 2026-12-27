@@ -333,7 +333,7 @@ async function prepararModelo(T,gltf){
  await pausa()
  const g=piel.geometry,a=g.attributes,n=a.position.count,{I,W}=pielManos(a.position,a.skinIndex,a.skinWeight,n,reposo,H.kb)
  await pausa()
- const zona=zonas(a,g.index,n,reposo),media=tonoMedio(T,piel.material.map,a.uv,zona,n)
+ const zona=zonas(a,g.index,n,reposo),imagen=await(gltf.lamina?.()??piel.material.map.image),media=tonoMedio(T,imagen,a.uv,zona,n)
  // Espalda y pecho a la altura del morral, para que no flote ni se hunda.
  let atras=0,ancho=0;const yM=reposo[5][1]-.12;for(let i=0;i<n;i++){const y=a.position.getY(i),x=a.position.getX(i);if(abs(y-yM)<.09&&abs(x)<.10&&zona[i]===1){atras=min(atras,a.position.getZ(i));ancho=max(ancho,a.position.getZ(i))}}
  return {H,textura:t,piel,reposo,indice:new T.BufferAttribute(I,4),peso:new T.BufferAttribute(W,4),zona:new T.BufferAttribute(zona,1),media,atras,pecho:ancho}
@@ -352,8 +352,8 @@ function zonas(a,indice,n,R){
  const z=new Uint8Array(n);for(let i=0;i<n;i++)z[i]=isla.get(raiz(i)).zona
  return z
 }
-function tonoMedio(T,mapa,uv,zona,n){
- const m=[.05,.05];let g=null;try{const c=document.createElement('canvas');c.width=c.height=128;g=c.getContext('2d',{willReadFrequently:true});g.drawImage(mapa.image,0,0,128,128);const d=g.getImageData(0,0,128,128).data,s=[0,0],k=[0,0],lin=e=>(e/255)**2.2
+function tonoMedio(T,imagen,uv,zona,n){
+ const m=[.05,.05];let g=null;try{const c=document.createElement('canvas');c.width=c.height=128;g=c.getContext('2d',{willReadFrequently:true});g.drawImage(imagen,0,0,128,128);const d=g.getImageData(0,0,128,128).data,s=[0,0],k=[0,0],lin=e=>(e/255)**2.2
   for(let i=0;i<n;i+=3){const z=zona[i];if(!z)continue;const o=(min(127,max(0,floor(uv.getY(i)*128)))*128+min(127,max(0,floor(uv.getX(i)*128))))*4;s[z-1]+=.2126*lin(d[o])+.7152*lin(d[o+1])+.0722*lin(d[o+2]);k[z-1]++}
   for(const j of [0,1])if(k[j])m[j]=max(.008,s[j]/k[j])
  }catch{}

@@ -59,7 +59,7 @@ let revisarSol=null
 function prepararSol(T,renderer,sh,comparar){
  const {x,y}=sh.mapSize
  if(sh.map||!renderer.capabilities.isWebGL2||renderer.shadowMap.type!==T.PCFSoftShadowMap||
-    Math.max(x,y)>renderer.capabilities.maxTextureSize||
+    Math.max(x,y)>(renderer.capabilities.ladoReal??renderer.capabilities.maxTextureSize)||
     new URLSearchParams(globalThis.location?.search).get('pcf')==='manual'||
     !comparar&&!(renderer.properties?.get&&renderer.initRenderTarget))return null
  const gl=renderer.getContext(),previo=renderer.getRenderTarget()
@@ -208,7 +208,7 @@ export function sombras(T,renderer,camera,sun,ligero,hardware=false){
    if(s.isSkinnedMesh)s.bindMatrixInverse=m.bindMatrixInverse
    escena.add(s)
   }
-  a.sol.geometry=m.geometry
+  a.sol.geometry=a.silueta??m.geometry
   a.sol.visible=true
   u.hayActores.value=1
  }
@@ -245,8 +245,8 @@ export function sombras(T,renderer,camera,sun,ligero,hardware=false){
      if(m.isSkinnedMesh)s.bindMatrixInverse=m.bindMatrixInverse
      piezas.set(m,s);escena.add(s)
     }
-    if(m.isInstancedMesh)s.count=m.count
     s.geometry=m.geometry;s.visible=true
+    if(m.isInstancedMesh)s.count=m.count
     u.hayActores.value=1
    })
   }

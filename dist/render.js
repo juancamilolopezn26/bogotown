@@ -1,11 +1,12 @@
 import {detalleMaterial} from './detalleMaterial.js'
 import {efectosVista} from './preferenciasVista.js'
 import {clima} from './clima.js'
-import {radioCopas} from './nivelGrafico.js'
+import {cine,LENTE} from './lente.js'
+import {radioCopas,ligero} from './nivelGrafico.js'
 import {relojSolar,leerHora,prepararCielo} from './cielo.js'
 import {luzDelDia,iluminarReflejos,sereno} from './luzDelDia.js'
 import {solGradual} from './solGradual.js'
-import {vidrioGLSL,conectar,datosEspejos} from './optica.js'
+import {vidrioGLSL,conectar,caminoReflejo,datosEspejos} from './optica.js'
 import {reflejar} from './metal.js'
 import {reflejos} from './reflejos.js'
 import {sombras,adelantoSol} from './sombras.js'
@@ -23,9 +24,10 @@ import {vegetacion} from './vegetacion.js'
 import {variarSuelos} from './suelos.js'
 import {muros,murosGLSL,camposMuro,conPatina} from './patina.js'
 import {conCortina} from './muroCortina.js'
-import {soltarLienzos} from './soltar.js'
+import {soltarLienzos,soltarImagen} from './soltar.js'
 import {telefono} from './telefono.js'
 import {insistir} from './turnos.js'
+import {apartes,abrirAparte} from './texturasAparte.js'
 import {brillo,darBrillo,orientarCielo,corregirAlbedo,hojaClara,destelloGLSL} from './brillo.js'
 import * as T from './three.module.min.js';
 export {T}
@@ -73,6 +75,9 @@ if(!telefono){
  const gl=renderer.getContext(),declarar=gl.vertexAttribPointer?.bind(gl)
  if(declarar)gl.vertexAttribPointer=(i,n,tipo,normal,paso,desde)=>declarar(i,n===3&&paso===8&&tipo===gl.UNSIGNED_SHORT?4:n,tipo,normal,paso,desde)
 }
+// Three pide tres registros de errores al estrenar cada programa, y cada uno espera a que la GPU vacíe su cola. Sólo sirven para escribir
+// en la consola un sombreador que no compila: en celular no se piden.
+if(telefono)renderer.debug.checkShaderErrors=false
 const gl=renderer.getContext(),di=gl.getExtension('WEBGL_debug_renderer_info')
 export const software=di&&/swiftshader|llvmpipe/i.test(gl.getParameter(di.UNMASKED_RENDERER_WEBGL))
 brillo.activo&&=!mobile&&!software
@@ -103,7 +108,7 @@ scene.add(hemi,sun,sun.target);sun.castShadow=true
 // Reserva exterior para que el límite de 52 m siga cubierto al caminar.
 // La densidad en texeles por metro se conserva en los tres perfiles.
 const sh=sun.shadow,radio=52*7/6
-sh.mapSize.setScalar(software?1200:mobile?1792:3584)
+sh.mapSize.setScalar(software?1200:ligero?1024:mobile?1792:3584)
 Object.assign(sh.camera,{left:-radio,right:radio,top:radio,bottom:-radio,near:2,far:238})
 sh.normalBias=.019;sh.bias=-.00006
 // Three cuenta juntas las texturas de vértice y de fragmento, pero las compara con
@@ -122,18 +127,28 @@ export let luz=null
 // cuando la GPU no alcanza el refresco de la pantalla. Por defecto, apagado.
 const escala=resolucion(software,mobile,resize,
  new URLSearchParams(globalThis.location?.search).get('escala3d')==='auto'?r=>renderFilm.escala3d(r):null)
-let angular=false,encuadre=0
+let angular=false,encuadre=0,cerrado=LENTE.amplio
+// Lente de la cámara exterior (lente.js). El celular parado conserva el suyo: a lo ancho ya ve poco.
+export function enfocar(fov){
+ if(fov===cerrado)return
+ cerrado=fov
+ if(!encuadre&&!angular&&camera.aspect>=1){camera.fov=fov;camera.updateProjectionMatrix()}
+}
+export const lenteActual=()=>cerrado
 export function lenteReferencia(fov){encuadre=fov;resize()}
 export function cambiarAngular(){
  angular=!angular;resize();return angular
 }
 const limiteTextura=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
 const [maxVistaX,maxVistaY]=gl.getParameter(gl.MAX_VIEWPORT_DIMS)
+// En un Android flojo las imágenes suben a 512 px de lado como mucho: un cuarto de la memoria. Three las achica al subirlas.
+// El lienzo ya leyó el límite real, y el mapa del sol lo encuentra en ladoReal (sombras.js).
+if(ligero){renderer.capabilities.ladoReal=renderer.capabilities.maxTextureSize;renderer.capabilities.maxTextureSize=512}
 // Ahorro de batería: menos píxeles por cuadro (juego.js limita además los cuadros).
 let ahorro=false
 export function ahorrarPixeles(v){ahorro=!!v;resize()}
 export function resize(){
- let a=innerWidth/innerHeight;camera.aspect=a;camera.fov=encuadre||(angular?(a<1?91:86):(a<1?83:71));camera.updateProjectionMatrix()
+ let a=innerWidth/innerHeight;camera.aspect=a;camera.fov=encuadre||(angular?(a<1?91:cine?LENTE.amplio:86):(a<1?83:cerrado));camera.updateProjectionMatrix()
  // setPixelRatio también redimensiona el canvas. Actualizar los tres
  // valores juntos evita descartar dos veces la superficie de dibujo.
  // En modo nativo sólo limitan la pantalla y los destinos WebGL.
@@ -282,7 +297,7 @@ export function addMat(key,map,props={},shader='',uniforms={}){
     `)
    }
    const muro=muros.has(key)
-   s.fragmentShader=(cristal?vidrioGLSL+(brillo.activo?destelloGLSL:''):'')+'uniform float timeOfDay,enVuelo; varying vec3 vW;\n'+(muro||key==='urbano'?camposMuro:'')+Object.entries(uniforms).filter(([,v])=>v!==mats.sonda).map(([k,v])=>'uniform '+(v.isMatrix4?'mat4':'sampler2D')+' '+k+';').join('\n')+'\n'+s.fragmentShader.replace('#include <opaque_fragment>',(muro?murosGLSL:'')+(key==='urbano'?conPatina(shader):key==='glass'?conCortina(shader):shader)+'\n#include <opaque_fragment>')
+   s.fragmentShader=(cristal?caminoReflejo()+vidrioGLSL+(brillo.activo?destelloGLSL:''):'')+'uniform float timeOfDay,enVuelo; varying vec3 vW;\n'+(muro||key==='urbano'?camposMuro:'')+Object.entries(uniforms).filter(([,v])=>v!==mats.sonda).map(([k,v])=>'uniform '+(v.isMatrix4?'mat4':'sampler2D')+' '+k+';').join('\n')+'\n'+s.fragmentShader.replace('#include <opaque_fragment>',(muro?murosGLSL:'')+(key==='urbano'?conPatina(shader):key==='glass'?conCortina(shader):shader)+'\n#include <opaque_fragment>')
    if(indirecta)mats.iluminacion.instalar(s)
    solMovil.instalar(s,key)
    mats.nubes?.instalar(s)
@@ -324,6 +339,8 @@ function ladrilloVirrey(){
  map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8;map.colorSpace=T.SRGBColorSpace
  addMat('ladrilloVirrey',null,{map})
 }
+// Las texturas que todavía vienen en camino (texturasAparte.js): los materiales no las esperan, el primer dibujo sí.
+export let texturasListas=Promise.resolve()
 export async function setup(){
  anticiparActores()
  const detalle=new URLSearchParams(globalThis.location?.search).get('texturas')
@@ -332,15 +349,23 @@ export async function setup(){
  const luz=gi==='0'?null:prepararLuz(T,gi)
  const files='red_brick red_bricks_04 red_bricks_04N concrete_wall_004 concrete_pavement_02 concrete_pavement_02N concrete_floor_02 red_brick_pavers asphalt_02 asphalt_02N cesped cortezas oak ash arbolado sky ao wooden_lounge lebombo variacion_suelo granos_asfalto'.split(' ')
  let n=0
+ const llegan=[]
  await Promise.all(files.map(async k=>{
-  const t=tex[k]=await insistir(()=>loader.loadAsync(k+(k==='sky'?'.jpg?cumulos':k=='ao'?'.png':k==='asphalt_02'||k==='asphalt_02N'?'.webp?v=2':'.webp'))).catch(()=>{throw Error('Falta la imagen '+k)})
+  const falta=()=>{throw Error('Falta la imagen '+k)}
+  let t,traer
+  if(apartes.has(k))[t,traer]=abrirAparte(T,renderer,k+'.webp')
+  else t=await insistir(()=>loader.loadAsync(k+(k==='sky'?'.jpg?cumulos':k=='ao'?'.png':k==='asphalt_02'||k==='asphalt_02N'?'.webp?v=2':'.webp'))).catch(falta)
+  tex[k]=t
   if(!k.endsWith('N')&&k!=='ao'&&k!=='variacion_suelo'&&k!=='granos_asfalto')t.colorSpace=T.SRGBColorSpace
   if(!['ash','oak','arbolado','ao','sky'].includes(k))t.wrapS=t.wrapT=T.RepeatWrapping
   if(k!=='variacion_suelo'&&k!=='arbolado')t.anisotropy=maxAniso
   // La oclusión del núcleo sólo se lee en rojo: un byte por texel, no cuatro.
   if(k==='ao')t.format=T.RedFormat
+  if(traer)llegan.push(traer().catch(falta))
+  else if(telefono)t.onUpdate=soltarImagen
   $('#track').style.setProperty('--avance',++n/(files.length+3))
  }))
+ texturasListas=Promise.all(llegan);texturasListas.catch(()=>{})
  if(luz){
   mats.iluminacion=await luz
   if(mats.iluminacion.restaurar)renderer.domElement.addEventListener('webglcontextrestored',mats.iluminacion.restaurar)

@@ -7,7 +7,7 @@ import * as T from '../dist/three.module.min.js'
 const deFabrica=globalThis.fetch
 import {esTelefono,telefono} from '../dist/telefono.js'
 import {turnos,repartirDescargas,insistir} from '../dist/turnos.js'
-import {otraVez} from '../dist/graficos.js'
+import {actualizar,otraVez} from '../dist/graficos.js'
 import {empacar,soltarMalla} from '../dist/soltar.js'
 const leer=f=>readFileSync(new URL('../dist/'+f,import.meta.url),'utf8'),W='Mozilla/5.0 '
 for(const [ua,dedos,si] of [
@@ -21,9 +21,9 @@ assert.equal(globalThis.fetch,deFabrica,'en computador nadie toca fetch')
  const guardada=(archivo,trozo,margen=0)=>{
   const lineas=leer(archivo).split('\n'),donde=lineas.flatMap((l,i)=>l.includes(trozo)?[i]:[])
   assert.ok(donde.length,'falta '+trozo)
-  for(const i of donde)assert.ok(lineas.slice(Math.max(0,i-margen),i+1).some(l=>l.includes('telefono')),trozo+' sin `telefono`: '+lineas[i].trim())
+  for(const i of donde)assert.ok(lineas.slice(Math.max(0,i-margen),i+1).some(l=>/(telefono|movil)(\)|\?|&&)/.test(l)),trozo+' sin `telefono`: '+lineas[i].trim())
  }
- guardada('juego.js','setInterval(()=>precompilar');guardada('ciudad.js','empacar(T,o)');guardada('render.js','soltarLienzos(T)');guardada('edificiosFoto.js','hasta(1024)')
+ guardada('juego.js','setInterval(()=>precompilar');guardada('ciudad.js','empacar(T,o)');guardada('render.js','soltarLienzos(T)');guardada('edificiosFoto.js',"'telefono/'");guardada('casasPopulares.js',"'casas/telefono/'");guardada('render.js','onUpdate=soltarImagen');guardada('modelosPersonas.js','onUpdate=soltarImagen')
  assert.ok(leer('juego.js').includes('cercaInicial=telefono?265:530'),'el computador espera más ciudad antes de entrar')
  assert.ok(!leer('index.html').includes('data-auto'))
 }
@@ -122,6 +122,14 @@ for(const f of ['edificiosFoto.js','iluminacion.js'])assert.ok(!/fetch\([^)]*Abo
  assert.deepEqual([otraVez(g,1e6),otraVez(g,1e6+1e5),otraVez(g,1e6+2e5),otraVez(g,1e6+3e5),otraVez(g,1e6+3e6)],[true,true,false,false,true])
  m.clear();assert.deepEqual([otraVez(g,1e6,1),otraVez(g,1e6+1e5,1)],[true,false])
  assert.equal(otraVez({getItem(){throw 1},setItem(){throw 1}},1),false)
+ // Página de una versión anterior: se le pregunta al servidor y se recarga una vez por versión. Nunca sin red ni sin dónde anotarlo.
+ m.clear();let n=0;const da=(v,ok=true)=>()=>Promise.resolve({ok,text:async()=>`export const VERSION='${v}'`}),pide=(v,r,d=()=>g)=>actualizar(v,r,d,()=>n++)
+ assert.equal(await pide('V8.0.2',da('V8.0.2')),false);assert.equal(await pide(undefined,da('V8.0.2')),false)
+ assert.equal(await pide('V8.0.2',da('V8.0.3',false)),false);assert.equal(await pide('V8.0.2',()=>Promise.reject(Error('sin red'))),false)
+ assert.equal(await pide('V8.0.2',da('<!doctype html>')),false)
+ for(const d of [()=>{throw 1},()=>({getItem:()=>null,setItem(){throw 1}})])assert.equal(await pide('V8.0.2',da('V8.0.3'),d),false)
+ assert.equal(n,0);assert.deepEqual([await pide('V8.0.2',da('V8.0.3')),await pide('V8.0.2',da('V8.0.3'))],[true,false]);assert.equal(n,1)
+ assert.match(leer('graficos.js'),/fetch\('\.\/version\.js',\{cache:'no-store'/)
 }
 // Lo indispensable se vuelve a pedir si se corta la red, y sólo entonces.
 {

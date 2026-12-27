@@ -38,7 +38,15 @@ const enCampus=(x,z)=>universidades.find(c=>dentro(c.lindero,x,z))
 export const celdasUniversidades=new Set()
 for(const {lindero:r} of universidades){
  const X=r.map(p=>p[0]),Z=r.map(p=>p[1])
- for(let x=min(...X);x<=max(...X);x+=8)for(let z=min(...Z);z<=max(...Z);z+=8)if(dentro(r,x,z))celdasUniversidades.add(celdaDe([x,z]))
+ for(let x=min(...X);x<=max(...X);x+=8){
+  // Lo que cae en una celda que ya está no se vuelve a mirar.
+  let fila=NaN,id,esta
+  for(let z=min(...Z);z<=max(...Z);z+=8){
+   const j=floor((z+243)/256)
+   if(j!==fila){fila=j;id=celdaDe([x,z]);esta=celdasUniversidades.has(id)}
+   if(!esta&&dentro(r,x,z)){celdasUniversidades.add(id);esta=true}
+  }
+ }
 }
 // Un edificio se asoma a la celda vecina, que puede ser de otra página del relieve.
 export async function prepararCelda(id){
