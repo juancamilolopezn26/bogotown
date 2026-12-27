@@ -461,6 +461,9 @@ function audio(){
   catch{say(tr('Sonido no disponible en este navegador'));return}
  }
  sound=!sound
+ // En iPhone, el modo silencio calla Web Audio aunque el volumen esté arriba.
+ // Con «playback» suena como un video; al silenciar el juego se devuelve.
+ try{if(navigator.audioSession)navigator.audioSession.type=sound?'playback':'auto'}catch{}
  if(sound)void ruidos.cargar()
  sincronizarAudio()
  try{localStorage.setItem('bogotown.sonido',sound?'on':'off')}catch{}
