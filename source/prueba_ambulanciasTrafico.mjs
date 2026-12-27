@@ -1,5 +1,6 @@
 // node source/prueba_ambulanciasTrafico.mjs
 // Pocas ambulancias en la ciudad y más junto a los hospitales; las de emergencia se abren paso sin tocar a nadie.
+import {cierre,tocaSolido,esperaPaso} from '../dist/calzadaCerrada.js'
 import assert from 'node:assert/strict'
 import {readFileSync,existsSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
@@ -43,7 +44,7 @@ try{
   if(existsSync(f)){datos.push(abrir(JSON.parse(gunzipSync(readFileSync(f))),i+'_'+j));break}
  }
  const traffic=Array.from({length:43},()=>nuevo(false));traffic.splice(12,0,...ambulancias)
- const deps={pasoDeRuta,offsetPuente,offset94,traffic,cars:[],numeroCarriles,viasTransito94,enCarrilTM:()=>false,cabeAuto:()=>false,
+ const deps={cierre,tocaSolido,esperaPaso,pasoDeRuta,offsetPuente,offset94,traffic,cars:[],numeroCarriles,viasTransito94,enCarrilTM:()=>false,cabeAuto:()=>false,
   ubicarAuto:(q,x,z,a)=>Object.assign(q,{x,z,a,nivel:q.nivelRuta>0?offsetPuente(x,z,a,0)||0:0}),
   permiteParqueoEnDosSentidos:()=>false,moveTraffic(){},mostrarAutos(){},ambulancias,acabarTurno,reiniciarTurnos,
   darTurnos(p,dt){darTurnos(p,dt);for(const q of ambulancias)if(q.turno&&!q.obj.visible)q.emergencia=true}}

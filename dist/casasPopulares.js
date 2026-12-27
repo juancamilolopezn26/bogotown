@@ -15,16 +15,17 @@ import {telefono as movil} from './telefono.js'
 const devolver=a=>{if(a.buffer.byteLength>=16384)a.buffer.transfer?.(0)}
 const {ceil,min,max,floor,round,hypot,abs}=Math
 const PISO1=2.72,PISO=2.5,ANDEN=.16,LAMINA='carpinteria',PIEL='pielPopular'
-// En celular las láminas y las pieles se decodifican a la mitad del lado: una cuarta parte de la memoria. Enteras pedían 52 MB
-// sólo para abrir la común, y la página de Safari no los devuelve. En todos, una vez en la GPU se suelta la copia de JavaScript.
+// Al celular le llegan ya a la mitad del lado (source/telefono.py): una cuarta parte de la memoria y sin abrir la entera, que pedía
+// 52 MB sólo para la común y la página de Safari no los devuelve. En todos, una vez en la GPU se suelta la copia de JavaScript.
+const CASAS=movil?'casas/telefono/':'casas/'
 const fichas={},pedidas=new Map()
 const laminas=new Map(),texturas=new Map() // por familia; '' es la común
 // Color a la izquierda y relieve a la derecha de cada fila: se juntan en RGBA, una capa por turno
 // del navegador para no detener el cuadro.
 async function leerPieles(fam){
  const clave='pieles'+fam;if(!celdasCasas.has(clave))return null
- const r=await fetch('casas/'+clave+'.webp?v='+celdasCasas.get(clave));if(!r.ok)throw Error('Pieles '+r.status)
- const b=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none',...movil&&{resizeWidth:512,resizeQuality:'medium'}}),LADO=b.width/2,n=b.height/LADO,datos=new Uint8Array(LADO*LADO*4*n)
+ const r=await fetch(CASAS+clave+'.webp?v='+celdasCasas.get(clave));if(!r.ok)throw Error('Pieles '+r.status)
+ const b=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none'}),LADO=b.width/2,n=b.height/LADO,datos=new Uint8Array(LADO*LADO*4*n)
  const c=typeof OffscreenCanvas==='function'?new OffscreenCanvas(LADO*2,LADO):Object.assign(document.createElement('canvas'),{width:LADO*2,height:LADO}),g=c.getContext('2d',{willReadFrequently:true})
  for(let k=0;k<n;k++){
   g.drawImage(b,0,k*LADO,LADO*2,LADO,0,0,LADO*2,LADO)
@@ -40,8 +41,8 @@ async function leerPieles(fam){
 const una=(mapa,k,leer)=>{if(!mapa.has(k))mapa.set(k,leer(k).catch(e=>{mapa.delete(k);throw e}));return mapa.get(k)}
 async function leerLamina(fam){
  const clave='lamina'+fam;if(!celdasCasas.has(clave))return null
- const r=await fetch('casas/carpinteria'+fam+'.webp?v='+celdasCasas.get(clave));if(!r.ok)throw Error('Carpintería '+r.status)
- return createImageBitmap(await r.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none',...movil&&{resizeWidth:1024,resizeQuality:'medium'}})
+ const r=await fetch(CASAS+'carpinteria'+fam+'.webp?v='+celdasCasas.get(clave));if(!r.ok)throw Error('Carpintería '+r.status)
+ return createImageBitmap(await r.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'})
 }
 const listas={},paquetes=new Map()
 // Se piden al preparar la primera celda: quien sólo consulta predios no carga el motor gráfico.

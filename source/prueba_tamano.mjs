@@ -10,7 +10,7 @@ const inicio=s.indexOf('export function resize()')
 const fin=s.indexOf('resize();window',inicio)
 assert.ok(inicio>0&&fin>inicio)
 const invocar=Function('T','camera','renderer','escala','mirror','mobile','innerWidth','innerHeight','devicePixelRatio','angular','ahorro',
- 'const encuadre=0,limiteTextura=16384,maxVistaX=16384,maxVistaY=16384;'+s.slice(inicio,fin).replace('export function','function')+';resize()')
+ 'const encuadre=0,cine=true,cerrado=71,LENTE={amplio:71},limiteTextura=16384,maxVistaX=16384,maxVistaY=16384;'+s.slice(inicio,fin).replace('export function','function')+';resize()')
 function prueba(movil,w,h,dpr){
  const camera=new T.PerspectiveCamera(71,w/h,.085,17000)
  const sun=new T.DirectionalLight()

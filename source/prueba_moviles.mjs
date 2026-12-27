@@ -112,6 +112,22 @@ assert.ok(figuras.has(jugador))
 scene.remove(jugador)
 assert.equal(figuras.size,0)
 scene.add(jugador)
+// El personaje del jugador también sale en los vidrios, a pie o montado.
+{
+ const yo=new T.Group(),m=new T.MeshLambertMaterial();m.name='sinConsulta';yo.userData.figuraSol=yo.userData.reflejado=true;yo.position.z=5
+ const antes=copia.children.length;yo.add(new T.SkinnedMesh(new T.BufferGeometry(),m));scene.add(yo);cuadro();cuadro()
+ assert.equal(copia.children.length,antes+1,'el vidrio debe reflejar al jugador');scene.remove(yo);assert.equal(copia.children.length,antes);m.dispose()
+}
+// La silueta de una bicicleta lleva al piloto simple sólo cuando él se ve; el reflejo muestra a la persona de cerca y al simple donde ella ya no alcanza.
+{
+ const caja=()=>new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial()),bici=new T.Group(),rider=new T.Group()
+ bici.position.z=5;rider.add(caja());bici.add(rider,caja());Object.assign(bici.userData,{auto:true,rider});scene.add(bici)
+ let actor;const incluir=sombras.incluir;sombras.incluir=(o,a)=>{if(o===bici)actor=a}
+ const indices=g=>Math.min(g.index.count,g.drawRange.count),ver=(simple,persona)=>{rider.visible=simple;bici.userData.jinete=persona;cuadro();return [indices(actor.silueta),indices(actor.malla.geometry)]}
+ assert.deepEqual(ver(true,false),[72,72]);assert.deepEqual(ver(false,true),[36,36]);assert.deepEqual(ver(false,'figura'),[36,72]);bici.position.z=30;assert.deepEqual(ver(false,true),[36,72]);bici.position.z=5;assert.deepEqual(ver(false,false),[36,36])
+ assert.equal(actor.malla.geometry.attributes.position,actor.entera.attributes.position)
+ sombras.incluir=incluir;scene.remove(bici)
+}
 actualizar.dispose()
 assert.equal(figuras.size,0,'al liberar la escena no deben quedar figuras proyectando sombra')
 assert.equal(copia.children.length,0)

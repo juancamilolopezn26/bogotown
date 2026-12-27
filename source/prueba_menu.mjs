@@ -25,15 +25,15 @@ assert.ok(inicio>0&&fin>inicio,'no se reconoce el trozo de gráficos de juego.js
 const trozo=juego.slice(inicio,fin)
 function abrir({nivel=pc,guardado={},mac=true,url='',bateria=true,admite=true,probar=false}={}){
  const localStorage=almacen(guardado),estado={vista:1,ahorro:false,fija:false,reconstruye:null}
- const notas={calidad:{},ahorro:{}}
- let radios=['auto','fluida','equilibrada','alta'].map(v=>['calidad',v]).concat(['auto','si','no'].map(v=>['ahorro',v])).map(([name,value])=>{
+ const notas={calidad:{},ahorro:{},ciclovia:{}}
+ let radios=['auto','fluida','equilibrada','alta'].map(v=>['calidad',v]).concat(['auto','si','no'].map(v=>['ahorro',v]),['real','siempre','no'].map(v=>['ciclovia',v])).map(([name,value])=>{
   const r={name,value,checked:false,closest:()=>({querySelector:()=>notas[name]}),parentNode:{remove(){radios=radios.filter(q=>q!==r)}}};return r})
  const navigator={platform:mac?'MacIntel':'Win32',...bateria&&{getBattery:()=>Promise.resolve({charging:true,addEventListener(){}})}}
  new Function('ritmo','suavizado','sereno','opciones','localStorage','navigator','document','mobile','probar','larga','FIJAS','calidadGuardada','calidadInicial','quiereReconstruccion',
-  'limiteAhorro','fijarResolucion','ahorrarPixeles','adjust','contador','cargaInicial','say','tr',trozo+'\nreturn marcha')(
+  'limiteAhorro','fijarResolucion','ahorrarPixeles','adjust','contador','cargaInicial','say','tr','modoCiclovia','ciclo','claveCiclovia',trozo+'\nreturn marcha')(
   f=>nivel.ritmo(f,localStorage),{parte:v=>{estado.vista=v},permitirReconstruccion:v=>{estado.reconstruye=v},invalidar(){},admiteReconstruccion:admite},{value:[0,0,0]},
   new URLSearchParams(url),localStorage,navigator,{querySelectorAll:s=>radios.filter(r=>s.includes('='+r.name))},nivel===celular,probar,false,nivel.FIJAS,nivel.calidadGuardada,
-  calidadInicial,quiereReconstruccion,limiteAhorro,v=>{estado.fija=v},v=>{estado.ahorro=v},()=>{},null,{hidden:true},()=>{},t=>t)
+  calidadInicial,quiereReconstruccion,limiteAhorro,v=>{estado.fija=v},v=>{estado.ahorro=v},()=>{},null,{hidden:true},()=>{},t=>t,'real',{modo(){}},'bogotown.ciclovia')
  return {estado,localStorage,notas,opciones:n=>radios.filter(r=>r.name===n).map(r=>r.value),
   marcada:n=>{const m=radios.filter(r=>r.name===n&&r.checked);assert.equal(m.length,1,'siempre hay una opción marcada');return m[0].value},
   // El navegador desmarca las demás del grupo.

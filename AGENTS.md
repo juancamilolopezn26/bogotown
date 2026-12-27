@@ -43,7 +43,7 @@ Do not run `--todo` or loop over `prueba_*.mjs`: they repeat what did not change
 | Plane | `avioneta.js` |
 | Missions, jobs, money and police | `misiones.js`, `trabajos.js`, `arsenal.js`, `economia.js`, `policia.js` |
 | Map and destinations | `mapa.js`, `urbana.js`, `aparicion.js` |
-| Multiplayer | `multijugador.js` and `servidor/` |
+| Multiplayer | `multijugador.js`, `figurasSala.js` (players without a full character) and `servidor/` |
 | Languages | `idioma.js`, `ingles.js` |
 
 ## Add a building or a place

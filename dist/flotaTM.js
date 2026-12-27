@@ -4,6 +4,7 @@
 import {recorridosTM} from './recorridosTM.js'
 import {ATRAS,DELANTE,MEDIO,cajas,corredor,desvio,enlazar,posar,sobreEje} from './marchaTM.js'
 import {enMapa} from './cobertura.js'
+import {cierre,esperaPaso} from './calzadaCerrada.js'
 
 const {abs,atan2,ceil,cos,hypot,max,min,sin,sqrt}=Math
 export const rango=400
@@ -221,6 +222,8 @@ export function flotaTM(capa,crear,altura,offsetPuente){
    // Cruce entre troncales: cede el de turno mayor, sin trabarse.
    else if(c>-.6&&adelante<34&&abs(ancho)<1.6+10.5*sqrt(1-c*c)&&q.terca<(q.turno>t.turno?9:2.5))cruce=min(cruce,max(0,adelante-15))
   }
+  // Ciclovía: espera a que termine de cruzar la gente, si todavía alcanza a frenar.
+  if(cierre.pasos&&abs(q.offset||0)<1){const d=esperaPaso(q.x,q.z,u,v,DELANTE+1.6);if(d>=q.v*q.v/6.4-.4)espacio=min(espacio,max(0,d))}
   espacio=min(espacio,cruce)
   if(Number.isFinite(espacio))tope=min(tope,sqrt(max(0,2*1.6*espacio)))
   const v0=q.v

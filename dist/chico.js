@@ -1,4 +1,4 @@
-import {vidrioGLSL,conectar} from './optica.js'
+import {vidrioGLSL,conectar,caminoReflejo} from './optica.js'
 // Streaming por celdas · Tres niveles. No descarga el GLB maestro ni el inventario completo.
 export function crearObrero() {
  const local=async args=>(await import('./geometria.js')).construir(...args);
@@ -39,7 +39,7 @@ function cristal93(material,sonda){
  material.onBeforeCompile=shader=>{
   conectar(shader,sonda)
   shader.vertexShader='attribute vec3 panel93; varying vec3 vPanel93;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vPanel93=panel93;')
-  shader.fragmentShader=vidrioGLSL+'varying vec3 vPanel93;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  shader.fragmentShader=caminoReflejo()+vidrioGLSL+'varying vec3 vPanel93;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
    // Three entrega normal y vista en la base de la cámara. La sonda usa ejes del mundo.
    vec3 N93=inverseTransformDirection(normal,viewMatrix);
    vec3 V93=inverseTransformDirection(normalize(vViewPosition),viewMatrix);

@@ -1,6 +1,7 @@
 // node source/prueba_boyacaNorte.mjs
 // Avenida Boyacá de la Calle 183 a la 201: se llega manejando desde la Boyacá actual, el tráfico la recorre en los dos
 // sentidos, la calzada va a nivel y sin escalones, nada la tapa, y el andén, la ciclorruta y los árboles quedan por fuera.
+import {cierre,tocaSolido,esperaPaso} from '../dist/calzadaCerrada.js'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
@@ -19,7 +20,7 @@ try{
  const {abrir}=await cargar('ciudad'),datos=ids.map(id=>abrir(crudo(id),id))
  // --- Red: caminos reales por los nodos del tráfico, respetando sentidos ---
  const autos=Array.from({length:30},()=>({x:1e5,z:1e5,a:0,exterior:true,obj:{visible:false,rotation:{}},contorno:{largo:2.24,centro:0}}))
- const deps={pasoDeRuta:()=>null,offsetPuente:()=>0,offset94:()=>0,traffic:autos,cars:[],numeroCarriles,viasTransito94,ubicarAuto:(q,x,z,a)=>Object.assign(q,{x,z,a,nivel:0}),
+ const deps={cierre,tocaSolido,esperaPaso,pasoDeRuta:()=>null,offsetPuente:()=>0,offset94:()=>0,traffic:autos,cars:[],numeroCarriles,viasTransito94,ubicarAuto:(q,x,z,a)=>Object.assign(q,{x,z,a,nivel:0}),
   enCarrilTM:()=>false,cabeAuto:()=>false,ambulancias:[],darTurnos(){},acabarTurno(){},reiniciarTurnos(){},permiteParqueoEnDosSentidos:()=>false,moveTraffic(){},mostrarAutos(){}}
  const red=new Function(...Object.keys(deps),codigo+';return {transito,construir,nodos:()=>nodos}')(...Object.values(deps))
  red.construir(datos)

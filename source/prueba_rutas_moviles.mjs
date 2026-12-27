@@ -1,3 +1,4 @@
+import {cierre,tocaSolido,esperaPaso} from '../dist/calzadaCerrada.js'
 import {pisoMuelle} from '../dist/lagartos.js'
 import {interior127} from '../dist/canal127.js'
 import {excavado} from '../dist/desniveles.js'
@@ -42,7 +43,7 @@ const pasarPorPatio=(id,rect)=>{
  return !!fn
 }
 const {obstaculosParque,ajustarArbolesParque}=new Function(await fuente('parque')+';return {obstaculosParque,ajustarArbolesParque}')()
-const deps={pisoMuelle,murosSector,pasarPorPatio,obstaculosLiceo,idEstacion,obstaculosEstacion,obstaculosObras,obstaculosMetro,carriles,obstaculosParque,obstaculosEje93,obstaculosTorres,obstaculosAndino,obstaculosUnilago,obstaculosNoroccidente,
+const deps={cierre,tocaSolido,esperaPaso,pisoMuelle,murosSector,pasarPorPatio,obstaculosLiceo,idEstacion,obstaculosEstacion,obstaculosObras,obstaculosMetro,carriles,obstaculosParque,obstaculosEje93,obstaculosTorres,obstaculosAndino,obstaculosUnilago,obstaculosNoroccidente,
  cars:[],traffic:[],walls:[],obstacles:[],nearRoad:()=>[99,'']}
 const {registrar,bloqueo,carrilParalelo}=new Function(...Object.keys(deps),
  await fuente('espacio')+';return {registrar,bloqueo,carrilParalelo}')(...Object.values(deps))
@@ -73,7 +74,7 @@ function simulacion(codigo,mobile){
   else consultas+=r.n
   return r.ruta
  }
- const deps={T,interior127,mobile,museoTM:undefined,excavado,hueco94,enCorredor,invasionTM,bloqueoTM,carrilParalelo,rutaPeatonal:process.env.PROBAR_A_FONDO?rutaPeatonal:rutaUnica,bloqueo:(x,z,r)=>{consultas++;return bloqueo(x,z,r,null,false)}}
+ const deps={cierre,tocaSolido,esperaPaso,T,interior127,mobile,museoTM:undefined,excavado,hueco94,enCorredor,invasionTM,bloqueoTM,carrilParalelo,rutaPeatonal:process.env.PROBAR_A_FONDO?rutaPeatonal:rutaUnica,bloqueo:(x,z,r)=>{consultas++;return bloqueo(x,z,r,null,false)}}
  const paso=new Function(...Object.keys(deps),codigo+`
   return (datos,p,dt)=>{
    const lista=aceras(datos,p)

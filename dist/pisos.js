@@ -8,7 +8,7 @@ import {enCiclopuente} from './calle80Datos.js'
 import {hundido,hueco94,permite94,offset94} from './hundido.js'
 import {apoyoPeaton94,sobreCalzada94} from './cruces94.js'
 import {enlazarNivel,cars,traffic} from './cars.js'
-import {bloqueo,calleCercana,operadorBus} from './espacio.js'
+import {bloqueo,calleCercana,operadorBus,tocaAlto} from './espacio.js'
 import {objetos} from './objetos.js'
 import {chocaPilar} from './apoyos.js'
 import {rematado} from './corredores.js'
@@ -522,11 +522,13 @@ export function infraestructura(T,scene,p,estatica,mats={}){
   if(!pasarela&&h>.28){
    if(!permitePuente(x,z,p.a,max(.29,h+altura(p.x,p.z)-altura(x,z)),!p.seat))return 1
   }else if(!pasarela&&!(p.seat?permite(x,z,p.a,h):permitePeaton(x,z,h)))return 1
-  const hit=bloqueo(x,z,r,p.seat,true,h)
+  // Desde arriba de los techos los carros bajos no estorban. Al rozar uno la cámara pegaba un salto.
+  const alta=p.seat||ojos!=null&&ojos-altura(x,z)>1.8
+  const hit=alta?bloqueo(x,z,r,p.seat,false,h)||+tocaAlto(x,z,r,p.seat,h):bloqueo(x,z,r,p.seat,true,h)
   if(hit!==1||p.seat||ojos==null)return hit
   const y=ojos-altura(x,z)
   const q=perfilSalto(x,z,r+.09,y)
-  if(q?.cima>0&&q.cima<y-.06)return bloqueo(x,z,r,null,true,h,false,null,true)
+  if(q?.cima>0&&q.cima<y-.06)return alta?bloqueo(x,z,r,null,false,h,false,null,true)||+tocaAlto(x,z,r,null,h):bloqueo(x,z,r,null,true,h,false,null,true)
   return hit
  }
  function actualizar(dt,hora=.5){

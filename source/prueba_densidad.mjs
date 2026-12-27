@@ -1,3 +1,4 @@
+import {cierre} from '../dist/calzadaCerrada.js'
 import {numeroCarriles} from '../dist/demarcacion.js'
 import {senales} from '../dist/semaforos.js'
 import {crearMovilidad,fase} from '../dist/movilidad.js'
@@ -24,7 +25,7 @@ import {preparar} from './prueba_carga.mjs'
 const base=new URL('../dist/',import.meta.url)
 const fuente=async ruta=>(await readFile(ruta,'utf8')).replace(/^import .*$/gm,'').replace(/^export \{.*$/gm,'').replace(/^export /gm,'')
 const archivo=nombre=>new URL(nombre+'.js',base)
-const cargar=(codigo,deps,lista)=>new Function(...Object.keys(deps),codigo+';return {'+lista+'}')(...Object.values(deps))
+const cargar=(codigo,mas,lista)=>{const deps={cierre,...mas};return new Function(...Object.keys(deps),codigo+';return {'+lista+'}')(...Object.values(deps))}
 const {permiteParqueoEnDosSentidos}=cargar(await fuente(archivo('parqueados')),{streetX:()=>0,patio93:[],registrarLote(){}},'permiteParqueoEnDosSentidos')
 const parque=await fuente(archivo('parque'))
 const {obstaculosParque,ajustarArbolesParque}=cargar(parque,{},'obstaculosParque,ajustarArbolesParque')

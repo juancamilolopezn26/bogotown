@@ -1,5 +1,6 @@
 // Distancias en metros y reloj de simulación. Los cruces inferidos comparten
 // fase por intersección, también cuando la ruta cambia de celda.
+import {cierre,esperaPaso,hallado} from './calzadaCerrada.js'
 import {haySemaforo} from './semaforosDatos.js'
 const {abs,sin,cos,min,max,sqrt,round}=Math
 const chico=[
@@ -128,6 +129,17 @@ export function crearMovilidad(trafico,estacionados){
   }
   return aproximacion(d)
  }
+ // ¿Hay una fila quieta justo después del cruce de la ciclovía que está a d metros?
+ function sinSalida(q,u,v,largo,d){
+  if(d>16)return false
+  const raya=d+largo,hasta=raya+4.4+2*hallado.paso.medio+2*largo+1
+  for(const o of trafico){
+   if(o===q||o.obj?.visible===false||abs(o.nivel||0)>.9||(o.marcha??0)>1.5)continue
+   const dx=o.x-q.x,dz=o.z-q.z,f=dx*u+dz*v
+   if(f>raya&&f-(o.contorno?.largo??2.24)<hasta&&abs(dx*v-dz*u)<1.7&&sin(o.a)*u-cos(o.a)*v>.6)return true
+  }
+  return false
+ }
  function regular(q,r){
   q.enFila=false;q.hastaRojo=Infinity
   if(abs(q.nivel||0)>.7||q.nivelRuta||q.subterraneo)return Infinity
@@ -168,6 +180,15 @@ export function crearMovilidad(trafico,estacionados){
   else if(rojo<Infinity){
    q.hastaRojo=max(0,rojo)
    tope=min(tope,aproximacion(rojo))
+  }
+  // Ciclovía: con la gente cruzando manda el guardián, también para las emergencias.
+  if(cierre.pasos){
+   // Quien ya no alcanza a frenar termina de pasar: el aviso llega unos segundos antes que la gente.
+   const vel=max(0,r?.v??q.marcha??0)
+   let d=esperaPaso(q.x,q.z,u,v,largo)
+   // Con el paso abierto tampoco entra si al otro lado no cabe: nadie se queda parado encima de la ciclovía.
+   if(d===Infinity&&!sinSalida(q,u,v,largo,d=esperaPaso(q.x,q.z,u,v,largo,true)))d=Infinity
+   if(d<Infinity&&d+.4>=vel*vel/7){q.hastaRojo=min(q.hastaRojo,max(0,d));tope=min(tope,aproximacion(max(0,d)))}
   }
   // El piloto puede terminar fuera del carril en que quedó la montura.
   // Dejar margen para que se incorpore y no iniciar maniobras de empuje.
