@@ -595,6 +595,7 @@ const jugadorSalud=salud({hud:$('#hud'),say,p,alMorir:()=>{mision.fallar(tr('Mis
 const malos=enemigos({T,scene,p,altura,salud:jugadorSalud,despejado,objetivoY,
  alDisparar:(x,z,id)=>{ruidos.disparo(id,{x,z});alarma(x,z)},
  alGolpear:(e,muerto,primera)=>{if(e.policia)ley.crimen(muerto?'bajaPolicia':primera?'policia':'herida')}})
+p.movilidad.armados=malos.lista
 const ley=policia({T,scene,p,altura,say,hud:$('#hud'),salud:jugadorSalud,enemigos:malos,ruidos,
  despejado,accesible,alCapturar:()=>{mision.fallar(tr('Te capturaron'));camello.fallar();volver()},armado:()=>jugador.estado.arma>0})
 const mision=misiones({T,scene,p,altura,say,hud:$('#hud'),gente,alCompletar:id=>uso.encargo(id)})
@@ -1258,7 +1259,8 @@ function tick(now){
   }
   if(p.golpeUrbano){
    const golpe=p.golpeUrbano
-   if(golpe.caida&&!golpe.parqueada&&golpe.fuerza>=7&&!red.activo)ley.crimen('peaton')
+   // El de un policía lo cobra su propio golpe.
+   if(golpe.caida&&!golpe.parqueada&&!golpe.armado&&golpe.fuerza>=7&&!red.activo)ley.crimen('peaton')
    if(golpe.caida)p.movilidad.susto={x:golpe.x,z:golpe.z,hasta:p.movilidad.reloj+1.32}
    p.golpeUrbano=null
   }

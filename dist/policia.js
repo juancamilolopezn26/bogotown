@@ -241,7 +241,7 @@ export function policia({T,scene,p,altura,say,hud,salud,enemigos,ruidos,alCaptur
   const radio=llego&&sinVer===0
   let equipos=0,enRuta=0,visto=false,alcance=false
   function revisar(e){
-   if(!enemigos.vivo(e)||e.salir)return
+   if(!enemigos.vivo(e)||e.salir||e.tumbo)return
    if(e.ve)visto=true
    if(!p.seat&&quieto&&!alcance&&Math.hypot(e.x-p.x,e.z-p.z)<2.4&&accesible(e))alcance=true
   }
