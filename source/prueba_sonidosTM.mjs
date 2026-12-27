@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {existsSync,readFileSync,readdirSync,statSync} from 'node:fs'
 import {recorridosTM} from '../dist/recorridosTM.js'
 import {cortesTM,claveRuta,GENERALES} from '../dist/avisosTM.js'
-import {guionTM,sonidosTM} from '../dist/sonidosTM.js'
+import {SIN_GRABAR,guionTM,sonidosTM} from '../dist/sonidosTM.js'
 import {estacionesTM} from '../dist/pisoTM.js'
 import {mueblesTM} from '../dist/pasosTM.js'
 const mp3=n=>new URL('../dist/calle/tm/'+n+'.mp3',import.meta.url)
@@ -12,7 +12,7 @@ const mp3=n=>new URL('../dist/calle/tm/'+n+'.mp3',import.meta.url)
 const usados=new Set(['siguiente'])
 for(let i=0;i<=GENERALES;i++)usados.add('g'+i)
 for(const r of recorridosTM){
- if(r.ruta)usados.add(claveRuta(r.ruta,r.destino))
+ if(r.ruta&&!SIN_GRABAR.has(claveRuta(r.ruta,r.destino)))usados.add(claveRuta(r.ruta,r.destino))
  for(const p of r.paradas){usados.add('e'+p.id);assert(cortesTM[p.id]>.8&&cortesTM[p.id]<1.7,'corte '+p.nombre)}
 }
 let peso=0
@@ -45,7 +45,7 @@ for(const r of recorridosTM){
   const b=r.paradas[i+1];if(b&&!a[0].l.some(l=>l[0]==='e'+b.id))sinDos++
   dichos+=a.length
  })
- assert.equal(oido.filter(o=>o.l[0][0].startsWith('r-')).length,r.ruta?1:0,'la ruta se dice una vez: '+r.ruta)
+ assert.equal(oido.filter(o=>o.l[0][0].startsWith('r-')).length,r.ruta&&!SIN_GRABAR.has(claveRuta(r.ruta,r.destino))?1:0,'la ruta se dice una vez: '+r.ruta)
  assert.equal(oido.some(o=>o.l.at(-1)[0]==='g'+GENERALES),!r.continuo,'última parada '+r.ruta)
 }
 assert.equal(guionTM()(null,1,false),null)
