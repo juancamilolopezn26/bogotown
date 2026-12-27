@@ -189,7 +189,7 @@ export default {
  "Bájate en Quinta Paredes o Corferias":"Get off at Quinta Paredes or Corferias",
  "Súbete a otro bus que pare en Quinta Paredes o Corferias":"Board another bus that stops at Quinta Paredes or Corferias",
  "Te pasaste: bájate y toma uno de regreso":"You missed your stop: get off and take one back",
- "Hoy hay ciclovía: ve por la calzada de la derecha":"It's ciclovía day: take the roadway on the right",
+ "Lleva el carro al Portal El Dorado. Hoy hay ciclovía en la 26: ve por la calzada de la derecha":"Drive to Portal El Dorado. It's ciclovía day on Calle 26: take the roadway on the right",
  "Dormir hasta Quinta Paredes":"Nap until Quinta Paredes",
  "Te despertaste justo en tu parada":"You woke up right at your stop",
  "Abuela: «¿Ya viene? Le guardé la mazorca del ajiaco».":"Grandma: “Are you on your way? I saved you the corn from the ajiaco.”",

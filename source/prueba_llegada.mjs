@@ -11,7 +11,7 @@ registerHooks({resolve(e,c,sigue){return DOBLES[e]&&/llegada\.js/.test(c.parentU
 const D='../dist/'
 const {LLEGADA,SALIDA}=await import(D+'llegada.js'),{cars}=await import('data:text/javascript,'+encodeURIComponent(DOBLES['./cars.js']))
 const {aLocal,pisoT1,chocaT1,F1}=await import(D+'elDoradoPlano.js'),{estacionEn,pisoTM,ANDEN}=await import(D+'pisoTM.js')
-const {recorridosTM}=await import(D+'recorridosTM.js'),{default:ingles}=await import(D+'ingles.js')
+const {recorridosTM}=await import(D+'recorridosTM.js'),{default:ingles}=await import(D+'ingles.js'),{cierre}=await import(D+'calzadaCerrada.js')
 const m=LLEGADA[0],{hypot}=Math
 assert.match(m.id,/^[\w-]{1,24}$/)
 
@@ -45,7 +45,8 @@ const bus=(ruta,desde,indice=0,p=0)=>({r:recorridosTM.find(r=>r.ruta===ruta&&+r.
  cars.push({pool:true,x:lote.x+4,z:lote.z,obj:{visible:true}},{pool:true,x:lote.x+1,z:lote.z,obj:{visible:false}},{pool:true,x:lote.x+2,z:lote.z,nivel:6.2,obj:{visible:true}})
  assert.equal(punto(subir,c).x,cars[0].x,'El carro visible y al nivel de la calle')
  assert.ok(!subir.revisar(c));p.seat=cars[0];assert.ok(subir.revisar(c))
- texto(manejar,c);assert.ok(!manejar.revisar(c));Object.assign(p,punto(manejar,c));assert.ok(manejar.revisar(c))
+ assert.doesNotMatch(texto(manejar,c),/ciclovía/);cierre.dentro=()=>true;assert.match(texto(manejar,c),/ciclovía/);cierre.dentro=null
+ assert.ok(!manejar.revisar(c));Object.assign(p,punto(manejar,c));assert.ok(manejar.revisar(c))
  texto(abordar,c);p.seat=null;texto(abordar,c);assert.ok(abordar.detalle(c) in ingles)
  // Afuera se señala la plazoleta de los torniquetes; adentro, de dónde sale cada ruta que sirve.
  const afuera=punto(abordar,c);assert.equal(+estacionEn(afuera.x,afuera.z).id,6000)
@@ -61,7 +62,8 @@ const bus=(ruta,desde,indice=0,p=0)=>({r:recorridosTM.find(r=>r.ruta===ruta&&+r.
  piso.enBus.indice++;assert.ok(!abordar.revisar(c));assert.match(texto(abordar,c),/termina aquí/)
  // En el bus: notas de la familia y la siesta, que sólo se ofrece en marcha y fuera de la cabina.
  piso.enBus=bus('1',6000,1,1);viajar.empezar(c);assert.equal(viajar.accion(c),null)
- for(let i=0;i<600;i++){assert.ok(!viajar.revisar(c,.2));const t=viajar.detalle(c);assert.ok(!t||t in ingles,t)}
+ for(let i=0;i<600;i++){assert.ok(!viajar.revisar(c,.2));}
+ assert.equal(avisos.length,3,'Tres mensajes de la familia');for(const t of avisos)assert.ok(t in ingles,t)
  assert.equal(viajar.accion(c),null,'Con las puertas abiertas no');piso.enBus.p=0
  piso.enCabina=true;assert.equal(viajar.accion(c),null);piso.enCabina=false
  assert.ok(viajar.accion(c).texto in ingles);texto(viajar,c)

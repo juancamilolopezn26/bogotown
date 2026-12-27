@@ -43,7 +43,7 @@ function carroDePaola({datos}){
  return datos.carro=mejor
 }
 
-// Notas de voz de la familia según lo que falta en el bus.
+// Mensajes de la familia durante el viaje en bus.
 const NOTAS=[
  'Abuela: «¿Ya viene? Le guardé la mazorca del ajiaco».',
  'Paola: «Ya recogí el carro. ¡Lo dejaste lejísimos!»',
@@ -80,11 +80,11 @@ const subir={tipo:'guion',texto:'Cruza la calle y súbete al carro de Paola, en 
  // Sirve cualquier carro: también hay quien prefiere tomar otro.
  revisar:ctx=>!!ctx.p.seat||enLaCuadra(ctx)||lejos(ctx.p,PORTAL)<45||!!ctx.piso.enBus}
 
-const manejar={tipo:'guion',texto:'Lleva el carro al Portal El Dorado, por la Calle 26',
+const manejar={tipo:'guion',
  punto:()=>PORTAL,
  // Los domingos y festivos en la mañana la calzada central de la 26 es de la ciclovía y no deja pasar carros.
  // La de afuera, a mano derecha, sigue abierta hasta el portal.
- detalle:()=>cierre.dentro?tr('Hoy hay ciclovía: ve por la calzada de la derecha'):'',
+ texto:()=>tr(cierre.dentro?'Lleva el carro al Portal El Dorado. Hoy hay ciclovía en la 26: ve por la calzada de la derecha':'Lleva el carro al Portal El Dorado, por la Calle 26'),
  revisar:ctx=>lejos(ctx.p,PORTAL)<45||enLaCuadra(ctx)||!!ctx.piso.enBus}
 
 const abordar={tipo:'guion',
@@ -102,9 +102,8 @@ const viajarEnBus={tipo:'guion',
   if(!q)return tr('Súbete a otro bus que pare en Quinta Paredes o Corferias')
   return tr(sirve(q)||enParada(q)?'Bájate en Quinta Paredes o Corferias':'Te pasaste: bájate y toma uno de regreso')
  },
- empezar(ctx){ctx.datos.sentado=0},
+ empezar(ctx){ctx.datos.sentado=ctx.datos.notas=0},
  punto:()=>PARADA,
- detalle({datos}){return datos.sentado>8?tr(NOTAS[Math.floor(datos.sentado/40)%NOTAS.length]):''},
  // Son unos ocho minutos de verdad. Quien no quiera mirar por la ventana se puede dormir.
  accion(ctx){
   const q=ctx.piso.enBus
@@ -113,7 +112,11 @@ const viajarEnBus={tipo:'guion',
   return siesta
  },
  revisar(ctx,dt){
-  if(ctx.piso.enBus){ctx.datos.sentado+=dt;ctx.datos.enBus=true}
+  const {datos}=ctx
+  if(ctx.piso.enBus){
+   datos.sentado+=dt;datos.enBus=true
+   if(datos.notas<NOTAS.length&&datos.sentado>8+datos.notas*45)ctx.say(tr(NOTAS[datos.notas++]))
+  }
   else if(PARADAS.has(+ctx.piso.estacion?.id))return true
   return enLaCuadra(ctx)
  }}
