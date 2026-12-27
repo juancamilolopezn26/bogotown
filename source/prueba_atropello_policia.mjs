@@ -29,7 +29,7 @@ function escena({muro=()=>false,vida=95}={}){
  e.policia=true;e.dispara=()=>false;malos.activar(e,true)
  p.movilidad={armados:malos.lista,peatones:[],registrarCaida(){throw Error('no es peatón de la calle')}}
  const ubicarAuto=(q,x,z,a)=>Object.assign(q,{x,z,a})
- const {conducir}=new Function('cars','traffic','ubicarAuto','bloqueo','chocaPilar',fuenteChoques+';return {conducir}')([carro],[],ubicarAuto,()=>0,()=>false)
+ const {conducir}=new Function('cars','traffic','ubicarAuto','bloqueo','chocaPilar','const cierre={},chocaCuerpo=()=>false;'+fuenteChoques+';return {conducir}')([carro],[],ubicarAuto,()=>0,()=>false)
  function andar(n,v){
   if(v!==undefined)p.v=v
   for(let i=0;i<n;i++){
