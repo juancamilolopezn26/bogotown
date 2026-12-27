@@ -8,6 +8,7 @@ import {puntoMini} from './personajes.js'
 import {arsenal,pesos} from './arsenal.js'
 import {tr} from './idioma.js'
 import {doble,glifo} from './leyendas.js'
+import {visita,atender,volverAlAnden} from './visita.js'
 import {ropero,PINTAS,TIENDAS,pinta,personaDe} from './ropero.js'
 
 const ROSA=0xff5fa2,TONO='#ff5fa2'
@@ -39,91 +40,32 @@ export function ropa({hud,say,gente,liberar,vestir,alComprar,p,mundo}){
 
  // uso: lo que abrió el panel adentro (perchero, espejo o caja).
  let actual=null,probada=null,uso=null
- const vendedores=TIENDAS.map(t=>gente.crear({...t.vendedor,tienda:t,color:ROSA,etiqueta:tr('Entrar a {lugar}',{lugar:t.nombre}),alHablar(){t.interior&&mundo?entrar(this):abrir(this)}}))
+ const vendedores=TIENDAS.map(t=>gente.crear({...t.vendedor,tienda:t,color:ROSA,etiqueta:tr('Entrar a {lugar}',{lugar:t.nombre}),alHablar(){t.interior&&local?local.entrar(this,t.interior):abrir(this)}}))
  const panel={get q(){return actual},e:cerrar,raton:true,cerrar(){
   caja.hidden=true;actual=null;uso=null
   // Al salir sin comprar se vuelve a la pinta propia
   if(probada){probada=null;vestir(personaDe(ropero.puesta))}
  }}
  function abrir(q){actual=q;probada=null;pintar();caja.hidden=false;gente.abrir(panel);liberar?.()}
- function cerrar(){if(uso?.id==='espejo')sistema.retrato(false);gente.soltar(panel);panel.cerrar()}
+ function cerrar(){if(uso?.id==='espejo')local.retrato(false);gente.soltar(panel);panel.cerrar()}
 
  // ---- Interior ----
- // sistema: casaInterior.js, cargado con la primera entrada. dentro: el vendedor
- // del almacén recorrido. regreso: de dónde se entró, y allá se sale.
- // turno: un viaje en pleno fundido deja sin efecto la entrada o la salida.
- let sistema=null,dentro=null,regreso=null,cambiando=false,turno=0
- function fundir(v){
-  const f=document.getElementById('fundido')
-  if(f){f.textContent='';f.style.opacity=v}
-  return new Promise(r=>setTimeout(r,v?330:60))
- }
- async function terminar(t){
-  if(t!==turno)return
-  await fundir(0)
-  if(t===turno)cambiando=false
- }
- function cancelar(){
-  if(uso)cerrar()
-  if(!cambiando)return
-  turno++;cambiando=false;fundir(0)
- }
  // El vendedor atiende en la caja mientras el jugador está adentro.
- function atender(q,interior){
-  const {x,y,z}=interior.g.position,{u,v,a}=interior.plano.vendedor
-  q.cota=y;q.g.position.set(x+u,y,z+v);q.g.rotation.y=a;q.marca.visible=false
- }
- function volverAlAnden(){
-  const q=dentro
-  dentro=null;q.cota=null;q.espera=0;q.orientado=false;q.marca.visible=true
-  q.g.position.x=q.x;q.g.position.z=q.z
- }
- async function entrar(q){
-  if(cambiando||dentro||p.seat)return
+ const local=mundo&&visita({mundo,p,say,
+  alEntrar(q,interior){atender(q,interior);say(q.tienda.nombre+' · '+tr(q.tienda.lema))},
+  alSalir(q){if(uso)cerrar();volverAlAnden(q)},
   // Con la policía detrás se compra afuera, como siempre.
-  if(mundo.puede?.()){abrir(q);return}
-  const t=++turno
-  cambiando=true
-  try{
-   await fundir(1)
-   if(t!==turno)return
-   if(!sistema){
-    const {interiorCasa}=await import('./casaInterior.js')
-    if(t!==turno)return
-    sistema=interiorCasa({...mundo,p})
-   }
-   const interior=await sistema.cargar(q.tienda.interior)
-   if(t!==turno||p.seat)return
-   const impedimento=mundo.puede?.()
-   if(impedimento){say(impedimento);return}
-   regreso={x:p.x,z:p.z,a:p.a+Math.PI}
-   sistema.entrar(interior);dentro=q;atender(q,interior)
-   say(q.tienda.nombre+' · '+tr(q.tienda.lema))
-  }catch(e){
-   if(t!==turno)return
-   console.warn('Interior del almacén',e);abrir(q)
-  }finally{await terminar(t)}
- }
- async function salir(){
-  if(cambiando||!dentro)return
-  const t=++turno
-  cambiando=true
-  try{
-   await fundir(1)
-   if(t!==turno||!sistema.adentro)return
-   sistema.salir(regreso.x,regreso.z,regreso.a);volverAlAnden()
-  }finally{await terminar(t)}
- }
+  alFallar:abrir})
  // E adentro: cierra el panel o usa lo que esté al alcance. Siempre se queda con la tecla.
  function usar(){
-  if(cambiando)return true
-  if(!sistema?.adentro)return false
+  if(local?.cambiando)return true
+  if(!local?.plano)return false
   if(uso){cerrar();return true}
-  const q=sistema.cercano()
-  if(q?.id==='puerta')salir()
+  const q=local.cercano()
+  if(q?.id==='puerta')local.salir()
   else if(q){
-   uso=q;actual=dentro;probada=null
-   if(q.id==='espejo')sistema.retrato(true)
+   uso=q;actual=local.dentro;probada=null
+   if(q.id==='espejo')local.retrato(true)
    pintar();caja.hidden=false;liberar?.()
   }
   return true
@@ -159,21 +101,21 @@ export function ropa({hud,say,gente,liberar,vestir,alComprar,p,mundo}){
  ropero.alCambiar(id=>{probada=null;vestir(personaDe(id))})
 
  return {
-  usar,cancelar,
+  usar,
+  cancelar(){if(uso)cerrar();local?.cancelar()},
   actualizar(dt){
-   sistema?.actualizar(dt)
-   if(dentro&&!sistema.adentro&&!cambiando){if(uso)cerrar();volverAlAnden()}
+   local?.actualizar(dt)
    // El panel se cierra al alejarse de lo que lo abrió.
-   if(uso&&sistema.cercano()?.id!==uso.id)cerrar()
+   if(uso&&local.cercano()?.id!==uso.id)cerrar()
   },
   // Etiqueta del botón de acción adentro (null: nada al alcance).
   etiqueta(){
-   const q=sistema?.adentro&&sistema.cercano()
+   const q=local?.cercano()
    return uso?tr('Cerrar'):q?tr(q.etiqueta):null
   },
-  get adentro(){return !!sistema?.adentro},
-  get lugar(){return sistema?.adentro?sistema.adentro.nombre+' · '+sistema.adentro.piso:''},
-  get ocupado(){return !!uso||cambiando},
+  get adentro(){return !!local?.plano},
+  get lugar(){const q=local?.plano;return q?q.nombre+' · '+q.piso:''},
+  get ocupado(){return !!uso||!!local?.cambiando},
   mini(map,p,scale){for(const q of vendedores)if(Math.hypot(q.x-p.x,q.z-p.z)<600)puntoMini(map,p,q.x,q.z,scale,TONO)},
   puntos:()=>vendedores.map(q=>({x:q.x,z:q.z,nombre:q.tienda.nombre,color:TONO}))
  }

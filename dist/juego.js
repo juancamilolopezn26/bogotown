@@ -64,6 +64,7 @@ import {personajes,puntoMini} from './personajes.js'
 import {armeria} from './armeria.js'
 import {ropero,personaDe} from './ropero.js'
 import {ropa} from './ropa.js'
+import {salsoteca} from './salsoteca.js'
 import {casas,llegadaCasa,puertaVisita} from './casas.js'
 import {salud} from './salud.js'
 import {multijugador} from './multijugador.js'
@@ -611,12 +612,14 @@ const jugador=accion({T,scene,camera,p,contacto,altura,bloqueo:blocked,piso,say,
 const mundo={T,scene,mats,altura,piso,camera,renderer,jugador,invalidar:()=>suavizado.invalidar(),
  puede:()=>viajando||jugadorSalud.muerto?tr('Espera a llegar'):ley.estrellas?tr('Con la policía detrás no te dejan subir'):null}
 const vestuario=ropa({hud:$('#hud'),say,gente,liberar:()=>raton?.soltar(),vestir:id=>jugador.vestir(id),alComprar:()=>ruidos.compra(),p,mundo})
+const salsa=salsoteca({hud:$('#hud'),say,gente,liberar:()=>raton?.soltar(),alPagar:()=>ruidos.compra(),curar:n=>jugadorSalud.curar(n),vida:()=>jugadorSalud.vida,contexto:()=>puedeSonar()?ac:null,palanca:()=>joy,p,mundo})
 const hogar=casas({parqueo,hud:$('#hud'),say,gente,liberar:()=>raton?.soltar(),p,auto:()=>ultimoAuto,curar:n=>jugadorSalud.curar(n),alPagar:()=>ruidos.compra(),mundo})
-// El interior que se recorre: el almacén de ropa o, si no, la casa. enLocal: con un panel abierto o entrando.
-const local=()=>vestuario.adentro?vestuario:hogar,enLocal=()=>hogar.ocupado||vestuario.ocupado
+// Los locales con interior y las casas. local: el que se recorre (o la casa). enLocal: con un panel abierto o entrando.
+const locales=[vestuario,salsa,hogar]
+const local=()=>locales.find(q=>q.adentro)??hogar,enLocal=()=>locales.some(q=>q.ocupado)
 async function viajar(x,z,a,pitch,nombre,reinicio=false,tablero=0){
  if(viajando)return
- hogar.cancelar();vestuario.cancelar()
+ for(const q of locales)q.cancelar()
  soltarVista();viajando=true;stop();sincronizarAudio()
  $('#status').textContent=tr('Preparando {nombre}…',{nombre:tr(nombre)});$('#loading').hidden=false
  try{
@@ -679,7 +682,7 @@ const prediosChico=[null,data[0]]
 const navegacion=mapa(p,estado=>{
  paused=estado;stop()
  sincronizarAudio()
-},(x,z,...mas)=>{uso.viaje(x,z);return viajar(x,z,...mas)},paradasCiudad,()=>enEncargo()?[...(mision.activa?mision.puntos():[]),...camello.puntos(),...red.puntos()]:[...mision.puntos(),...tienda.puntos(),...mecanica.puntos(),...vestuario.puntos(),...hogar.puntos(),...camello.puntos(),...red.puntos()],()=>[prediosChico,...ciudad.vecinas(p.x,p.z,600)])
+},(x,z,...mas)=>{uso.viaje(x,z);return viajar(x,z,...mas)},paradasCiudad,()=>enEncargo()?[...(mision.activa?mision.puntos():[]),...camello.puntos(),...red.puntos()]:[...mision.puntos(),...tienda.puntos(),...mecanica.puntos(),...vestuario.puntos(),...salsa.puntos(),...hogar.puntos(),...camello.puntos(),...red.puntos()],()=>[prediosChico,...ciudad.vecinas(p.x,p.z,600)])
 // De desarrollo: sólo con ?pruebas=1 salen en el menú y responden las teclas I, L y T.
 const pruebas=opciones.get('pruebas')==='1'
 const herramienta=()=>{const b=document.createElement('button');b.className='wide';if(pruebas)$('#graficos').append(b);return b}
@@ -885,7 +888,7 @@ for(const cuando of ['cambio-idioma','guardar-lugar'])addEventListener(cuando,()
 function use(){
  if(paused||viajando||jugador.marcha.enVuelo||jugador.salto>.025)return
  // Adentro de una casa o un almacén E solo sirve para lo de adentro.
- if(hogar.usar()||vestuario.usar()){uiTime=-1e4;return}
+ if(locales.some(q=>q.usar())){uiTime=-1e4;return}
  const cabina=p.seat?.avion?null:elevador()
  if(cabina){cabina.usar();ruidos.gesto(5);uiTime=-1e4;return}
  if(!p.seat?.avion&&!piso.enBus&&gente.hablar()){uiTime=-1e4;return}
@@ -1116,7 +1119,7 @@ function mini(){
  map.restore()
  etiquetasMini=nombresMini(map,tramosMini,p,scale,rumboMini)
  const encargo=enEncargo()
- if(!encargo){tienda.mini(map,p,scale);mecanica.mini(map,p,scale);vestuario.mini(map,p,scale);hogar.mini(map,p,scale)}
+ if(!encargo){tienda.mini(map,p,scale);mecanica.mini(map,p,scale);vestuario.mini(map,p,scale);salsa.mini(map,p,scale);hogar.mini(map,p,scale)}
  if(!encargo||mision.activa)mision.mini(map,scale)
  else mision.sucio=false
  camello.mini(map,scale);red.mini(map,scale);ley.mini(map,scale,puntoMini)
@@ -1309,7 +1312,7 @@ function tick(now){
    scene.userData.vidaZonaG?.(dt)
    gente.actualizar(dt,now)
   }
-  if(cargaInicial.hidden){mision.actualizar(dt,now);camello.actualizar(dt,now);jugadorSalud.actualizar(dt);malos.actualizar(dt);ley.actualizar(dt,(jugador.estado.velocidad||0)<.5);mecanica.actualizar();if(!quieta){hogar.actualizar(dt);vestuario.actualizar(dt)};red.actualizar(dt,jugador.estado)}
+  if(cargaInicial.hidden){mision.actualizar(dt,now);camello.actualizar(dt,now);jugadorSalud.actualizar(dt);malos.actualizar(dt);ley.actualizar(dt,(jugador.estado.velocidad||0)<.5);mecanica.actualizar();if(!quieta)for(const q of locales)q.actualizar(dt);red.actualizar(dt,jugador.estado)}
   fachadas.actualizar({x:p.x,z:p.z,vx:p.v*sin(p.a),vz:-p.v*cos(p.a),dx:sin(p.a+p.aim),dz:-cos(p.a+p.aim)})
   if(now-uiTime>90){
    const volando=p.seat?.avion
