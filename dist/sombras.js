@@ -59,7 +59,7 @@ let revisarSol=null
 function prepararSol(T,renderer,sh,comparar){
  const {x,y}=sh.mapSize
  if(sh.map||!renderer.capabilities.isWebGL2||renderer.shadowMap.type!==T.PCFSoftShadowMap||
-    Math.max(x,y)>renderer.capabilities.maxTextureSize||
+    Math.max(x,y)>(renderer.capabilities.ladoReal??renderer.capabilities.maxTextureSize)||
     new URLSearchParams(globalThis.location?.search).get('pcf')==='manual'||
     !comparar&&!(renderer.properties?.get&&renderer.initRenderTarget))return null
  const gl=renderer.getContext(),previo=renderer.getRenderTarget()
@@ -208,7 +208,7 @@ export function sombras(T,renderer,camera,sun,ligero,hardware=false){
    if(s.isSkinnedMesh)s.bindMatrixInverse=m.bindMatrixInverse
    escena.add(s)
   }
-  a.sol.geometry=m.geometry
+  a.sol.geometry=a.silueta??m.geometry
   a.sol.visible=true
   u.hayActores.value=1
  }
@@ -232,11 +232,13 @@ export function sombras(T,renderer,camera,sun,ligero,hardware=false){
    volumen.center.copy(p);volumen.radius=4.8
    if(!o.visible||(p.x-q.x)**2+(p.z-q.z)**2>=(alcance+5)**2||!vista.intersectsSphere(volumen))continue
    o.traverseVisible(m=>{
-    if(!m.isMesh||m.isInstancedMesh||m.material.transparent||m.userData.sinPiso)return
+    if(!m.isMesh||m.isInstancedMesh&&!m.userData.silueta||m.material.transparent||m.userData.sinPiso)return
     let s=piezas.get(m)
     if(!s){
      s=m.clone(false)
-     s.material=m.isSkinnedMesh?articulado:rigido
+     // Una multitud por instancias (cicloviaGente.js) trae el material que sabe mover su silueta.
+     s.material=m.userData.silueta??(m.isSkinnedMesh?articulado:rigido)
+     if(m.isInstancedMesh)s.instanceMatrix=m.instanceMatrix
      s.matrixAutoUpdate=s.matrixWorldAutoUpdate=false
      s.matrixWorld=m.matrixWorld
      s.layers.set(0);s.frustumCulled=false
@@ -244,6 +246,7 @@ export function sombras(T,renderer,camera,sun,ligero,hardware=false){
      piezas.set(m,s);escena.add(s)
     }
     s.geometry=m.geometry;s.visible=true
+    if(m.isInstancedMesh)s.count=m.count
     u.hayActores.value=1
    })
   }

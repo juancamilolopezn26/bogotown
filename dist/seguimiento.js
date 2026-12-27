@@ -3,11 +3,13 @@
 const {abs,atan,cos,exp,hypot,max,min,sin,tan}=Math
 const limitar=(x,a,b)=>min(b,max(a,x))
 const acercar=(actual,meta,rapidez,dt)=>actual+(meta-actual)*(1-exp(-rapidez*dt))
+import {cine,LENTE} from './lente.js'
+const LARGO=2.10/tan(LENTE.pie*Math.PI/360)
 const radio=.22,paso=.28,distanciaMinima=1.22,distanciaTecho=.8
 
 export function seguimiento(T,camera,bloqueo,altura,techo=()=>Infinity){
  const posicion=new T.Vector3()
- let iniciado=false,suelo=0,distancia=0,hombro=0,mira=0,alcance=1,lateral=0
+ let holgura=LARGO,iniciado=false,suelo=0,distancia=0,hombro=0,mira=0,alcance=1,lateral=0
 
  // Barrido desde el avatar con el mismo índice que usa el movimiento a pie.
  // El radio solapa las muestras para que una pared delgada corte el recorrido.
@@ -36,7 +38,9 @@ export function seguimiento(T,camera,bloqueo,altura,techo=()=>Infinity){
   // Acercar la vista y despejar la retícula sólo al levantar el arma.
   const objetivo=estado.apuntar?1:0
   mira=iniciado?acercar(mira,objetivo,11,dt):objetivo
-  const inclinacion=limitar(pitch-.255+.085*mira,-1.38,1.43)
+  // Con el lente cerrado la cámara baja a la altura de los hombros: se ve menos piso y más ciudad.
+  const cerca=cine&&camera.aspect>=1?limitar((71-camera.fov)/16,0,1):0,cenital=(.255-.085*mira)*(1-cerca)+.155*cerca
+  const inclinacion=limitar(pitch-cenital,-1.38,1.43)
   const pendiente=tan(atan((.68+.14*mira)*lente)-limitar(inclinacion,-.65,1.2))
   // Bajo techo la cámara no sube más que el cielo raso: se acerca por el
   // mismo eje, así el encuadre no cambia al entrar a un bus.
@@ -82,6 +86,9 @@ export function seguimiento(T,camera,bloqueo,altura,techo=()=>Infinity){
   }
 
   const fondo=distancia*alcance
+  // Con una pared detrás no cabe la distancia del lente cerrado y el personaje llenaría la pantalla:
+  // medir cuánto hay libre para que el lente se abra lo justo. Se mide siempre sobre el mismo largo; si no, oscila.
+  if(cine&&camera.aspect>=1)holgura=alcance<.985||holgura<LARGO-.01?LARGO*barrer(x,z,-LARGO*fx,-LARGO*fz,ojos,suelo+limitar(LARGO*pendiente,.48,tope)):LARGO
   // Una cámara recortada o que se aleja de una pared también baja.
   // Comprobar el segmento real antes de mostrar la tercera persona.
   const bajo=suelo+limitar(fondo*pendiente,.48,tope)
@@ -101,5 +108,6 @@ export function seguimiento(T,camera,bloqueo,altura,techo=()=>Infinity){
   return true
  }
 
- return {colocar,reiniciar(){iniciado=false}}
+ // Lo que falta para la distancia del lente cerrado, de 0 a 1.
+ return {colocar,get holgura(){return holgura/LARGO},reiniciar(){iniciado=false}}
 }

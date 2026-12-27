@@ -5,6 +5,7 @@ import {mergeGeometries} from './BufferGeometryUtils.js'
 import {crearCarrera,apoyoSuela} from './carrera.js'
 import {ARMAS} from './arsenal.js'
 import {armaReal} from './armasReales.js'
+import {jinete,LADEO,PEDALEO} from './jinete.js'
 
 const {sin,cos,PI,min,max,abs,exp,hypot,atan2,acos}=Math
 const paso=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
@@ -50,7 +51,7 @@ function cargar(T,clave){
     const a=modelo.animations.find(c=>c.name===nombre)
     return new T.AnimationClip(nombre,a.duration,a.tracks.filter(t=>!/Arm_|Leg_|Foot_/.test(t.name)))
    })
-   return {scene,clips,clone:modelo.clone,medidas}
+   return {scene,clips,clone:modelo.clone,medidas,poses:new Map()}
   }).catch(e=>{lista.delete(clave);throw e})
   lista.set(clave,carga)
  }
@@ -336,7 +337,7 @@ function manosVista(T,largo,{piel=0xba856a,dorso=0xc58f74,manga=0x293a48,apoyo=[
 async function coloresPersona(T,clave){
  const modelo=await modeloPersona(clave)
  if(!modelo.asset?.extras?.realista)return null
- const malla=modelo.scene.getObjectByProperty('isSkinnedMesh',true),imagen=malla.material.map.image
+ const malla=modelo.scene.getObjectByProperty('isSkinnedMesh',true),imagen=await modelo.lamina()
  // Para el promedio basta una miniatura. Evitar leer 4 MiB de la GPU.
  const w=128,h=128,lienzo=new OffscreenCanvas(w,h).getContext('2d')
  lienzo.drawImage(imagen,0,0,w,h)
@@ -664,13 +665,13 @@ function brazosEquipo(T,lados,{puño},real){
  }
 }
 
-function animaciones(T,{scene,clips,clone,medidas:m},raiz,armasReales,sinEquipo){
+function animaciones(T,{scene,clips,clone,medidas:m,poses},raiz,armasReales,sinEquipo){
  const g=clone(scene)
  // Sin morph targets de puño (otra malla) las manos quedan relajadas.
  const cerrar=g.getObjectByProperty('isSkinnedMesh',true).morphTargetInfluences??[]
  const hueso=n=>g.getObjectByName(n)
  const cadera=hueso('Hips'),espalda=hueso('Spine'),torso=hueso('Chest'),cabeza=hueso('Head')
- const huella=sombra(T,raiz)
+ const montado=jinete(T,g,m,poses),huella=sombra(T,raiz),contacto=raiz.getObjectByName('Contacto')
  const mix=new T.AnimationMixer(g)
  const [idle,walk]=clips.map(c=>mix.clipAction(c).play())
  const lados=['L','R'].map((s,i)=>{
@@ -692,7 +693,16 @@ function animaciones(T,{scene,clips,clone,medidas:m},raiz,armasReales,sinEquipo)
  const pose={pecho:new T.Vector3()}
  let tiempo=0,mira=0,aire=0,trepa=0,descenso=0,aterrizaje=0,alturaPrevia=-1
  raiz.add(g)
- return (dt,{x:X,y:Y,z:Z,a,obstaculo,velocidad=0,salto=0,trepando=false,vertical=0,ataque=-1,arma=0,modelo=arma,apuntar=false,pitch=0,combo=0})=>{
+ let sobre=false
+ function apear(){sobre=false;contacto.visible=true;montado.bajar()}
+ function montar(b,vuelta,parado){
+  if(!montado)return false
+  if(!sobre){sobre=true;contacto.visible=false;equipo?.(0);cerrar.fill?.(1)}
+  montado.montar(b,vuelta,parado)
+  return true
+ }
+ return {montar,animar(dt,{x:X,y:Y,z:Z,a,obstaculo,velocidad=0,salto=0,trepando=false,vertical=0,ataque=-1,arma=0,modelo=arma,apuntar=false,pitch=0,combo=0,desde}){
+  if(sobre)apear()
   tiempo+=dt
   mira+=((apuntar&&arma?1:0)-mira)*(1-exp(-dt*20))
   if(descenso<-.5&&salto<=0)aterrizaje=min(1,-descenso*.2)
@@ -716,7 +726,7 @@ function animaciones(T,{scene,clips,clone,medidas:m},raiz,armasReales,sinEquipo)
    rodilla=alta?paso((o.fase-.22)/.61):0
    pose.agarre=peso*paso((o.distancia+.15)/.36)*paso((o.t-.035)/.09)
   }
-  const zancada=carrera.avanzar(dt,velocidad)
+  const zancada=carrera.avanzar(dt,velocidad,desde)
   const {andar,correr,ciclo,fase,ritmo,intensidad}=zancada,ang=fase*2*PI
   const pesoCarrera=correr*(1-aire)*(1-peso)
   for(const {b,q} of reposo)b.quaternion.copy(q)
@@ -845,7 +855,7 @@ function animaciones(T,{scene,clips,clone,medidas:m},raiz,armasReales,sinEquipo)
   }
   equipo?.(arma,apuntado,pitch,ataque,ritmo,correr,aire,ang,inv,modelo,pose)
   return fase
- }
+ }}
 }
 
 // Un personaje a pie con las animaciones del jugador. persona es la clave de
@@ -854,28 +864,47 @@ function animaciones(T,{scene,clips,clone,medidas:m},raiz,armasReales,sinEquipo)
 // tobillo, hombro, ojos, coronilla) y largo del brazo.
 // armasReales: el avatar del jugador lleva la malla real del arma.
 export function protagonista(T,scene,{persona,armasReales,sinEquipo=false}={}){
- const raiz=new T.Group(),medidas={}
+ const raiz=new T.Group(),medidas={},mediaVuelta=new T.Quaternion(0,1,0,0)
  raiz.name='Protagonista';raiz.visible=false
- raiz.userData.figuraSol=true
+ raiz.userData.figuraSol=raiz.userData.reflejado=true
  // Las consultas explícitas y la primera pose visible siempre se resuelven.
  const propagar=raiz.updateMatrixWorld
  raiz.updateMatrixWorld=function(forzar){
   if(forzar||this.visible||this.userData.soloReflejo)propagar.call(this,forzar)
  }
  scene.add(raiz)
- let animar,ultimo
+ let cuerpo,ultimo,parado=1,montura=null
  const listo=cargar(T,claveDe(persona)).then(modelo=>{
   Object.assign(medidas,modelo.medidas)
-  animar=animaciones(T,modelo,raiz,armasReales,sinEquipo)
+  cuerpo=animaciones(T,modelo,raiz,armasReales,sinEquipo)
   if(ultimo)actualizar(0,ultimo)
  })
  function actualizar(dt,estado){
   ultimo=estado
-  raiz.visible=!!animar&&estado.visible!==false
+  raiz.visible=!!cuerpo&&estado.visible!==false
   if(!raiz.visible)return
+  if(montura){montura=null;raiz.rotation.set(0,0,0)}
   raiz.position.set(estado.x,estado.y,estado.z)
   raiz.rotation.y=PI-estado.a
-  return animar(min(.1,dt),estado)
+  return cuerpo.animar(min(.1,dt),estado)
  }
- return {actualizar,listo,raiz,medidas}
+ // Sentado en una bicicleta o una moto de rides.js, ya puesta en su sitio. Dice si se encarga de dibujar al piloto.
+ function montar(dt,q,v){
+  const b=q.obj.userData.montura,andando=abs(v)>.35
+  if(!cuerpo||!b)return false
+  if(montura!==q){montura=q;parado=andando?0:1}
+  parado=max(0,min(1,parado+(andando?-5:4)*dt))
+  const k=paso(parado)
+  const giro=q.obj.userData.wheels[0].rotation.x*PEDALEO
+  if(!cuerpo.montar(b,giro/(2*PI),k))return false
+  q.obj.userData.girarBielas?.(giro)
+  // El ladeo va sobre el giro con que quedó al ubicarla, que no siempre se repite en cada cuadro.
+  if(q.obj.rotation.z!==q.ladeada)q.derecha=q.obj.rotation.z
+  q.obj.rotation.z=q.derecha+k*LADEO[b.moto?'moto':'bici'];q.ladeada=q.obj.rotation.z
+  raiz.position.copy(q.obj.position)
+  raiz.quaternion.copy(q.obj.quaternion).multiply(mediaVuelta)
+  raiz.visible=!q.ocultaCapo
+  return true
+ }
+ return {actualizar,montar,listo,raiz,medidas}
 }

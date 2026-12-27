@@ -1,4 +1,5 @@
-import {topeEspejos} from './nivelGrafico.js'
+import {topeEspejos,conSliders,R} from './nivelGrafico.js'
+import {telefono} from './telefono.js'
 import {luzReflejo,sereno} from './luzDelDia.js'
 import {lejana} from './sombraLejana.js'
 // El color y la distancia pertenecen al mismo cuadro, tanto en el espejo
@@ -7,13 +8,18 @@ import {lejana} from './sombraLejana.js'
 // curvos, cercanos y en movimiento; ver cars.js). 'postes': también, pero de
 // lejos y en marcha usan el reflejo sereno, como las fachadas.
 // Cuántas fachadas pueden tener espejo exacto a la vez.
-export const ESPEJOS=topeEspejos
+// En celular sólo se reparten los de su único paso (reflejos.js): recorrer los demás, siempre en cero, alargaba cada programa.
+export const ESPEJOS=telefono&&!conSliders?Math.min(topeEspejos,R.espejos):topeEspejos
 // Datos de los espejos que comparten todos los vidrios.
 export function datosEspejos(T){
  const n=ESPEJOS,serie=f=>Array.from({length:n},f)
  return {imagen:{value:null},plano:{value:serie(()=>new T.Vector4(0,0,1,1e6))},vista:{value:serie(()=>new T.Matrix4())},
   peso:{value:serie(()=>0)},escala:{value:serie(()=>new T.Vector2(1,1))},corrido:{value:serie(()=>new T.Vector3())}}
 }
+// Con el reflejo sereno puesto (luzDelDia.js), una fachada nunca llega a los rayos ni al cubo, un vehículo nunca al sereno y
+// nadie usa la pasada reducida. Esos caminos se compilaban igual y son lo más caro del programa: sin ellos el vidrio de las
+// ventanas, que en el S22 tardaba 1,7 s en compilar, queda en una fracción. Va antes de vidrioGLSL.
+export const caminoReflejo=(propio=false)=>!sereno.value[2]?'':'#define SIN_PASADA_RT\n#define '+(propio===true?'REFLEJO_PROPIO':'REFLEJO_SERENO')+'\n'
 export function conectar(shader,sonda,propio=false){
  const e=sonda.espejos||{imagen:{value:null},plano:{value:[]},vista:{value:[]},peso:{value:Array(ESPEJOS).fill(0)},escala:{value:[]}}
  Object.assign(shader.uniforms,{
@@ -39,7 +45,7 @@ export function conectar(shader,sonda,propio=false){
  const rt=(propio?sonda.rt?.propio:sonda.rt)||{modo:{value:0},imagen:{value:null},marco:{value:[1,1,1,1]}}
  const historia=sonda.rt?.historia||{vista:{value:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},peso:{value:0}}
  Object.assign(shader.uniforms,{modoRT:rt.modo,reflejoRT:rt.imagen,marcoRT:rt.marco,vistaRT:historia.vista,memoriaRT:historia.peso})
- shader.fragmentShader=shader.fragmentShader.replace(/\}\s*$/,'\n if(modoRT>.5&&(modoRT<1.5||modoRT>2.5))gl_FragColor=salidaRT;\n}\n'+solImpactoGLSL(lejana.instalada))
+ shader.fragmentShader=shader.fragmentShader.replace(/\}\s*$/,'\n#ifndef SIN_PASADA_RT\n if(modoRT>.5&&(modoRT<1.5||modoRT>2.5))gl_FragColor=salidaRT;\n#endif\n}\n#ifndef REFLEJO_SERENO\n'+solImpactoGLSL(lejana.instalada)+'#endif\n')
 }
 // El impacto de un rayo lee la sombra lejana, que ya está enlazada en todos los
 // materiales iluminados: no cuesta otro muestreador. Va al final del programa
@@ -72,7 +78,9 @@ uniform float topeRef;
 uniform vec4 ojoCalle;
 uniform vec4 serenoRef;
 uniform float vivoSiempre;
+#ifndef REFLEJO_SERENO
 float solImpacto(vec3 p);
+#endif
 vec3 ojoCubo(){return ojoCalle.w<0.?cameraPosition:ojoCalle.xyz;}
 // 0: trazar aquí. 1: pasada reducida, el material escribe salidaRT.
 // 2: leer el impacto de la pasada reducida. 3: pasada reducida para un
@@ -86,6 +94,7 @@ uniform vec4 marcoRT;
 uniform mat4 vistaRT;
 uniform float memoriaRT;
 vec4 salidaRT=vec4(0.);
+#ifndef SIN_PASADA_RT
 // Lectura ligera, en línea recta y sin bucles: una versión con bucle y
 // prueba de profundidad por vecino costaba casi lo mismo que trazar (presión
 // de registros en un programa ya grande). Los texeles con dato del bloque 2×2
@@ -120,6 +129,7 @@ vec3 acumularRT(vec3 luz,vec3 mirada,float d,float t){
  if(antes.a<2.015)return luz;
  return mix(luz,antes.rgb,memoriaRT*(1.-smoothstep(.04,.12,abs(antes.a-2.-t)/(4.+t))));
 }
+#endif
 // Seguir el rayo desde el cristal hasta la primera pared, techo o suelo
 // de una habitación unitaria. Desplegar las caras en el panorama existente.
 // En las esquinas las dos proyecciones coinciden. Z atenúa los encuentros.
@@ -134,6 +144,7 @@ vec3 salaInterior(vec2 ventana,vec2 rayo,float centro){
  float ganancia=.98-.29*lateral-.38*suelo*(.5-punto.y);
  return vec3(uv,ganancia*(.72+.28*t));
 }
+#ifndef REFLEJO_SERENO
 vec4 leerCalle(int i){
  return texelFetch(mallaCalle,ivec2(i&1023,i>>10),0);
 }
@@ -217,6 +228,7 @@ vec3 luzImpacto(vec3 punto,float recorrido,vec3 r,vec3 n,vec3 color,float tipo){
  if(lejos>0.)c=mix(c,textureLod(cieloCalle,vec3(r.x,max(r.y,.03),r.z),3.).rgb,lejos);
  return c;
 }
+#endif
 // Inversa de la distancia radial codificada en entorno.js. El cielo da cero.
 float inversaCalle(float a){return (1.-a)/max(16.*a,.4);}
 vec2 uvCalle(vec3 r,mat4 vista){
@@ -329,6 +341,7 @@ float elegirEspejo(vec3 p,vec3 n,vec3 r,vec3 v,out vec4 datos,out int capa){
  }
  return mejor;
 }
+#ifndef REFLEJO_SERENO
 vec3 reflejoVivo(vec3 p,vec3 n,vec3 r){
  vec3 v=p-cameraPosition;
  float d=length(v),apoyo=0.;
@@ -352,11 +365,18 @@ vec3 reflejoVivo(vec3 p,vec3 n,vec3 r){
  float t=-1.,clase=0.,cobertura=1.;
  vec3 albedo=vec3(0.),N=vec3(0.),luzRT=vec3(0.);
  bool conLuz=false;
- if(pesoRT>.001&&abs(n.y)<.08&&modoRT<2.5){
+ if(pesoRT>.001&&abs(n.y)<.08
+ #ifndef SIN_PASADA_RT
+  &&modoRT<2.5
+ #endif
+ ){
   r=normalize(r);
   // Con la pasada reducida nunca se traza aquí: los pocos fragmentos sin
   // dato (una malla recién llegada) frenaban a toda la vista. Usan el
   // respaldo del cubo hasta el siguiente marcado (trazoReducido.js).
+  #ifdef SIN_PASADA_RT
+  t=primerImpacto(p,r,n,225.,albedo,N,clase);
+  #else
   if(modoRT>1.5){leerRT(t,luzRT,cobertura);conLuz=t>0.;}
   else{
    t=primerImpacto(p,r,n,225.,albedo,N,clase);
@@ -365,6 +385,7 @@ vec3 reflejoVivo(vec3 p,vec3 n,vec3 r){
     salidaRT=vec4(luzRT,t+2.);
    }
   }
+  #endif
  }
  if(mejor>1.){
   if(t>0.)apoyo=espejo.a*(1.-smoothstep(.005,.019,profundidad-(d+t)/(16.+d+t)));
@@ -415,6 +436,7 @@ vec3 reflejoVivo(vec3 p,vec3 n,vec3 r){
  vec3 ambiente=min(textureLod(calleViva,dir,.14+1.3*max(0.,ojoCalle.w)+smoothstep(42.,175.,d)*1.65).rgb,vec3(4.));
  return mix(ambiente,espejo.rgb,espejo.a);
 }
+#endif
 // Con la luz entera del entorno las fachadas parecían espejos; muy abajo se veían
 // apagadas. Lo oscuro baja algo más que las nubes, para que el vidrio tenga fondo.
 vec3 moderar(vec3 c){
@@ -426,6 +448,7 @@ vec3 moderar(vec3 c){
 // luz. Aquí no entra el cubo que rodea al jugador: arrastraba el árbol que uno tiene
 // al lado a vidrios de media cuadra más allá, y cambiaba con cada paso.
 // tono es la misma vista sin detalle: el color que el cielo le da al vidrio.
+#ifndef REFLEJO_PROPIO
 vec3 reflejoSereno(vec3 p,vec3 n,vec3 r,float d,out vec3 tono){
  r=normalize(r);
  float plano=max(.001,length(r.xz)),haciaFrente=abs(dot(r.xz,n.xz))/(plano*max(.05,length(n.xz)));
@@ -456,12 +479,18 @@ vec4 espejoCercano(vec3 p,vec3 n,vec3 r,float d){
  if(capa<0)return vec4(0.);
  return proyectarVidrio(a,r,v,vec3(d,-1.,0.),planoEspejo[capa],vistaEspejo[capa],capa,escalaEspejo[capa],nada);
 }
+#endif
 // Al alejarse de una ventana la nitidez baja una sola vez: espejo hasta 250 m,
 // fundido hasta 450 y de ahí en adelante el sereno. La velocidad no lo cambia.
 // Los vehículos conservan el vivo: están junto al cubo.
+#ifdef REFLEJO_PROPIO
+vec3 reflejarCalle(vec3 p,vec3 n,vec3 r){return reflejoVivo(p,n,r);}
+#else
 vec3 reflejarCalle(vec3 p,vec3 n,vec3 r){
+ #ifndef REFLEJO_SERENO
  if(vivoSiempre>.5)return reflejoVivo(p,n,r);
  if(serenoRef.x>1.e5)return moderar(reflejoVivo(p,n,r));
+ #endif
  float d=distance(p,cameraPosition);
  vec3 tono,c=reflejoSereno(p,n,r,d,tono);
  float cerca=(1.-smoothstep(serenoRef.x,serenoRef.y,d));
@@ -472,6 +501,7 @@ vec3 reflejarCalle(vec3 p,vec3 n,vec3 r){
  // Un vidrio de ventana no es un espejo: parte de lo que devuelve es sólo color.
  return moderar(mix(c,min(tono,vec3(4.)),.2));
 }
+#endif
 // Las luces de adentro se prenden cuando oscurece, no a media tarde: con el sol
 // alto, un cuarto alumbrado se veía como una ventana pintada de amarillo.
 float prendidas(float tarde){return tarde*(1.-smoothstep(.04,.28,normalize(solEscena).y));}

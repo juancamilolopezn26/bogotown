@@ -1,3 +1,4 @@
+import {cierre,tocaSolido,esperaPaso} from '../dist/calzadaCerrada.js'
 import {numeroCarriles} from '../dist/demarcacion.js'
 import {pasoDeRuta} from '../dist/desniveles.js'
 import {offsetPuente} from '../dist/viaductos.js'
@@ -20,7 +21,7 @@ function entorno(cars=[]){
   return Math.abs(dx*Math.cos(a)+dz*Math.sin(a))<ancho&&Math.abs(dx*Math.sin(a)-dz*Math.cos(a))<largo
  })
  const ubicarAuto=(v,x,z,a)=>Object.assign(v,{x,z,a,nivel:offset94(x,z,a,v.subterraneo?-5.8:0)})
- const deps={pasoDeRuta,offsetPuente,traffic,cars,cabeAuto,ubicarAuto,offset94,enCarrilTM:()=>false,numeroCarriles,viasTransito94,moveTraffic:()=>{},mostrarAutos:()=>{},
+ const deps={cierre,tocaSolido,esperaPaso,pasoDeRuta,offsetPuente,traffic,cars,cabeAuto,ubicarAuto,offset94,enCarrilTM:()=>false,numeroCarriles,viasTransito94,moveTraffic:()=>{},mostrarAutos:()=>{},
   ambulancias:[],darTurnos(){},acabarTurno(){},reiniciarTurnos(){},permiteParqueoEnDosSentidos:()=>false}
  const api=new Function(...Object.keys(deps),fuente+
   ';return {simular,colocar,construir,ruta,zonaExterior,limpiarTransito,desde:(x,z)=>nodos.get(claveNodo(x,z)).salidas[0]}')(...Object.values(deps))

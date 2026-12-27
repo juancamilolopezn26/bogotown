@@ -1,4 +1,4 @@
-import {R} from './nivelGrafico.js'
+import {R,ligero as flojo} from './nivelGrafico.js'
 import {rayos} from './rayos.js'
 import {camaraEspejo} from './camaraEspejo.js'
 import {altura} from './relieve.js'
@@ -18,10 +18,12 @@ export const cadenciaCubo={alterno:new URLSearchParams(globalThis.location?.sear
 // La sonda secundaria es omnidireccional. Reutilizar el cubo completo
 // como máximo un cuadro, sólo a pie o con desplazamiento pequeño. Nunca
 // mezclar caras de distintos instantes, ni conservarlo al viajar o cambiar la luz.
-export function relojCubo(){
+// En un Android flojo (pausado) el cubo se repinta cuatro veces por segundo o cada 3 m: son seis vistas de la ciudad.
+export function relojCubo(pausado=false){
  let anterior=-Infinity,x,y,z,hora,reusado=false
  return (p,h,t)=>{
-  const capturar=reusado||t<anterior||t-anterior>=25||h!==hora||
+  const capturar=pausado?t<anterior||t-anterior>=250||h!==hora||(p.x-x)**2+(p.y-y)**2+(p.z-z)**2>9:
+   reusado||t<anterior||t-anterior>=25||h!==hora||
    (p.x-x)**2+(p.y-y)**2+(p.z-z)**2>(cadenciaCubo.alterno?1.6**2:.64**2)
   reusado=!capturar
   if(capturar){anterior=t;x=p.x;y=p.y;z=p.z;hora=h}
@@ -169,7 +171,7 @@ export function reflejos(T,scene,renderer,camera,mats,software,mobile){
   espejos.plano.value[i].set(normal.x,normal.y,normal.z,constante)
   espejos.imagen.value=capas.texture
  }
- let fallo=false,refrescar=relojCubo()
+ let fallo=false,refrescar=relojCubo(flojo)
  const ritmo=ritmoCamara()
  function actualizar(hour,detalle){
   if(fallo)return

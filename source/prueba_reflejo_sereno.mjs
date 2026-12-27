@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import * as T from '../dist/three.module.min.js'
 import {planos} from '../dist/planos.js'
-import {vidrioGLSL,conectar} from '../dist/optica.js'
+import {vidrioGLSL,conectar,caminoReflejo} from '../dist/optica.js'
 import {sereno} from '../dist/luzDelDia.js'
 const [desde,hasta,marcha]=sereno.value
 assert.ok(desde>=4&&hasta>desde&&hasta<=530&&marcha===1,'El reflejo sereno viene encendido')
@@ -41,7 +41,33 @@ assert.ok(peso((desde+hasta)/2,0)>.9,'Mientras se funde, el espejo sigue asignad
 const cuerpo=vidrioGLSL.slice(vidrioGLSL.indexOf('vec3 reflejoSereno('),vidrioGLSL.indexOf('// El espejo de la fachada'))
 for(const captura of ['calleViva','ojoCubo','cristalPlano','cristalLateral','cristalApoyo','reflejoRT','mallaCalle'])assert.ok(!cuerpo.includes(captura),'El reflejo sereno no lee '+captura)
 const principal=vidrioGLSL.slice(vidrioGLSL.indexOf('vec3 reflejarCalle('))
-assert.ok(principal.includes('if(serenoRef.x>1.e5)return moderar(reflejoVivo(')&&principal.split('reflejoVivo(').length===3,'Una fachada sólo usa el vivo al pedirlo')
+assert.ok(principal.includes('if(serenoRef.x>1.e5)return moderar(reflejoVivo(')&&principal.includes('if(vivoSiempre>.5)return reflejoVivo('),'Una fachada sólo usa el vivo al pedirlo')
+// Lo que se compila de verdad: la fachada sin rayos ni cubo, el vehículo sin el sereno y nadie con la pasada reducida.
+{
+ const compilado=texto=>{
+  const def=new Set(),pila=[],sale=[]
+  for(const l of texto.split('\n')){
+   const [,k,n]=l.match(/^\s*#(define|ifdef|ifndef|else|endif)\b\s*(\w*)/)||[]
+   if(k==='ifdef'||k==='ifndef')pila.push(def.has(n)===(k==='ifdef'))
+   else if(k==='else')pila.push(!pila.pop())
+   else if(k==='endif')pila.pop()
+   else if(pila.every(Boolean)){if(k==='define')def.add(n);sale.push(l.replace(/\/\/.*/,''))}
+  }
+  assert.equal(pila.length,0,'Las condiciones del sombreador cierran');return sale.join('\n')
+ }
+ const armar=propio=>{const s={uniforms:{},fragmentShader:'void main(){\n gl_FragColor=vec4(reflejarCalle(vec3(0.),vec3(0.),vec3(1.)),1.);\n}'};conectar(s,{value:null},propio);return compilado(caminoReflejo(propio)+vidrioGLSL+s.fragmentShader)}
+ const fachada=armar('postes'),carro=armar(true),entero=compilado(vidrioGLSL)
+ for(const f of ['primerImpacto','luzImpacto','reflejoVivo','solImpacto','leerRT','acumularRT'])assert.ok(!fachada.includes(f)&&entero.includes(f),'Una fachada no compila '+f)
+ for(const f of ['reflejoSereno','espejoCercano','leerRT','acumularRT'])assert.ok(!carro.includes(f)&&entero.includes(f),'Un vehículo no compila '+f)
+ for(const t of [fachada,carro]){
+  assert.equal(t.split('vec3 reflejarCalle(').length,2,'Un solo reflejarCalle')
+  assert.equal(t.split('{').length,t.split('}').length)
+  // Toda función propia que se llama está declarada.
+  const hay=new Set([...t.matchAll(/^(?:float|vec[234]|void) (\w+)\(/gm)].map(m=>m[1])),todas=[...entero.matchAll(/^(?:float|vec[234]|void) (\w+)\(/gm)].map(m=>m[1])
+  for(const f of todas)if(!hay.has(f))assert.ok(!new RegExp('\\b'+f+'\\(').test(t),'Falta '+f)
+ }
+ assert.ok(fachada.length<.6*entero.length)
+}
 // Carros y postes conservan siempre el vivo.
 const sonda={value:null,imagen:{value:null},plano:{value:null},vista:{value:null},peso:{value:0},suelo:{value:0}}
 for(const propio of [false,true]){const s={uniforms:{},fragmentShader:'void main(){}'};conectar(s,sonda,propio);assert.equal(s.uniforms.vivoSiempre.value,+propio);assert.equal(s.uniforms.serenoRef,sereno)}

@@ -1,3 +1,4 @@
+import {cierre,tocaSolido} from './calzadaCerrada.js'
 import {obstaculosAutoNorte} from './autoNorte.js'
 import {obstaculosAutoSur} from './autoSur.js'
 import {obstaculosLiceo} from './patioLiceo.js'
@@ -319,6 +320,9 @@ function tocaAjeno(x,z,r,nivel){
  for(const q of ajenos)if(abs(nivel-q.nivel)<=2.4&&tocaAuto(q,x,z,r))return true
  return false
 }
+// Los demás jugadores de la sala y sus vehículos (multijugador.js los renueva en cada cuadro). Chocan igual.
+export const enSala=[]
+const tocaSala=(x,z,r,nivel)=>enSala.some(q=>abs(nivel-q.nivel)<=1.2&&tocaAuto(q,x,z,r))
 const vehiculos=[cars,traffic],ejesAuto=[-1,0,1],ejesLargos=[-1,-.5,0,.5,1]
 function alcanceAuto(q,r){
  return Math.max(4.2,(q.contorno?.largo??0)+abs(q.contorno?.centro??0)+.5)+1.42*r
@@ -371,11 +375,25 @@ export function tocaAuto(q,x,z,r){
 export function bloqueo(x,z,r,except=null,checkCars=true,nivel=except?.nivel||0,soloFijos=false,cache=null,salvar=false){
  const hit=bloqueoFijo(x,z,r,nivel,soloFijos,false,salvar)
  if(hit)return hit
- if(checkCars&&(colisionBus?.(x,z,r,nivel,except)||patrullas.length&&tocaPatrulla(x,z,r,nivel,except)||ajenos.length&&tocaAjeno(x,z,r,nivel)))return 1
+ if(cierre.solidos&&nivel<1&&tocaSolido(x,z,r))return 1
+ if(checkCars&&(colisionBus?.(x,z,r,nivel,except)||patrullas.length&&tocaPatrulla(x,z,r,nivel,except)||ajenos.length&&tocaAjeno(x,z,r,nivel)||enSala.length&&tocaSala(x,z,r,nivel)))return 1
  if(checkCars&&!soloFijos)for(const list of candidatos(cache,x,z,r))for(const q of list){
   if(q!==except&&abs((q.nivel||0)-nivel)<=2.4&&tocaAuto(q,x,z,r))return 1
  }
  return 0
+}
+// Buses, camiones y furgones: lo que sí tapa una cámara. Por encima de un carro bajo se ve.
+export function tocaAlto(x,z,r,except=null,nivel=0){
+ if(colisionBus?.(x,z,r,nivel,except))return true
+ for(const list of candidatos(null,x,z,r))for(const q of list)
+  if(q!==except&&(q.bus||q.tm||q.real==='ambulancia'||q.contorno?.largo>2.65)&&abs((q.nivel||0)-nivel)<=2.4&&tocaAuto(q,x,z,r))return true
+ return false
+}
+// Cualquier vehículo, alto o bajo.
+export function tocaVehiculo(x,z,r,except=null,nivel=0){
+ if(patrullas.length&&tocaPatrulla(x,z,r,nivel,except)||ajenos.length&&tocaAjeno(x,z,r,nivel)||enSala.length&&tocaSala(x,z,r,nivel))return true
+ for(const list of candidatos(null,x,z,r))for(const q of list)if(q!==except&&abs((q.nivel||0)-nivel)<=2.4&&tocaAuto(q,x,z,r))return true
+ return false
 }
 export function cabeAuto(x,z,a,c,nivel=c?.nivel||0,listas=vehiculos,cerca=null){
  const u=sin(a),v=cos(a)
@@ -385,7 +403,10 @@ export function cabeAuto(x,z,a,c,nivel=c?.nivel||0,listas=vehiculos,cerca=null){
   const xx=x+t*u,zz=z-t*v
   const hit=bloqueoFijo(xx,zz,radio,nivel,false,true)
   if(hit)return hit
-  if(colisionBus?.(xx,zz,radio,nivel)||patrullas.length&&tocaPatrulla(xx,zz,radio,nivel,c)||ajenos.length&&tocaAjeno(xx,zz,radio,nivel))return 1
+  if(cierre.solidos&&nivel<1&&tocaSolido(xx,zz,radio))return 1
+  // A la ciclovía no entra ningún motor. El que ya estaba adentro cuando abrió puede salir.
+  if(cierre.dentro&&c&&c.tipo!=='bike'&&nivel<1&&cierre.dentro(xx,zz)&&!cierre.dentro(c.x,c.z))return 1
+  if(colisionBus?.(xx,zz,radio,nivel)||patrullas.length&&tocaPatrulla(xx,zz,radio,nivel,c)||ajenos.length&&tocaAjeno(xx,zz,radio,nivel)||enSala.length&&tocaSala(xx,zz,radio,nivel))return 1
   if(cerca){
    for(const q of cerca)if(tocaAuto(q,xx,zz,radio))return 1
   }else{

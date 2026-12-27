@@ -10,6 +10,7 @@ import {fotometro,respuestaCamara} from './respuestaCamara.js'
 import {aireGLSL,uniformesAire,airePorPost} from './atmosfera.js'
 import {propio,propioGLSL} from './propio.js'
 import {reduccion} from './escala.js'
+import {ligero} from './nivelGrafico.js'
 import {secuenciaTemporal,ocho,dieciocho} from './temporal.js'
 import {reconstruirGLSL} from './reconstruir.js'
 import {posproceso,composicionGLSL} from './posproceso.js'
@@ -235,6 +236,9 @@ export function film(renderer,camera,mobile,sun,{hemi}={}){
   #endif
   #ifdef COMPONER
    vec3 c=texelFetch(frameTex,ivec2(gl_FragCoord.xy),0).rgb;
+  #elif defined(LIGERO)
+   // Android flojo: una lectura por píxel, sin vecinos ni oclusión. En un Mali-G51 el filtro completo cuesta más que la ciudad.
+   vec3 c=texture2D(frameTex,recorte(st)).rgb;
   #else
   #ifdef AA_TEMPORAL
    vec3 c,ca,cb,cc,cd;
@@ -308,7 +312,7 @@ export function film(renderer,camera,mobile,sun,{hemi}={}){
    #endif
    if(hayAo>.5)f=mix(factorLuz(pixel,p.z),vec3(1.),smoothstep(.9,2.6,l)*.7);
    c*=f;
-  #else
+  #elif !defined(LIGERO)
   c*=mix(occlusion(p,noise),1.,smoothstep(.48,1.8,l)*.62);
   #endif
   // Perspectiva aérea. El cielo ya trae la suya.
@@ -428,7 +432,7 @@ export function film(renderer,camera,mobile,sun,{hemi}={}){
  const base={vertexShader:pantalla,depthWrite:false,depthTest:false}
  const marca=consola?{CONSOLA:1}:{},propia=consola?{vertexShader:pantallaIris}:{}
  if(consola)u.exposicionBase=u.exposicion
- const espacial=new T.ShaderMaterial({...base,...propia,uniforms:u,fragmentShader,defines:marca})
+ const espacial=new T.ShaderMaterial({...base,...propia,uniforms:u,fragmentShader,defines:ligero?{...marca,LIGERO:1}:marca})
  const temporal=new T.ShaderMaterial({...base,...propia,uniforms:u,fragmentShader,defines:{...marca,AA_TEMPORAL:1}})
  // Vista 3D reducida: componer a su tamaño y reconstruir la pantalla juntando
  // las muestras de varios cuadros (reconstruir.js).
@@ -498,7 +502,8 @@ export function film(renderer,camera,mobile,sun,{hemi}={}){
   renderer.autoClear=!encima
   try{renderer.render(screen,eye)}finally{renderer.autoClear=limpiar}
  }
- let anterior=0,activo=true,lectura=null,escritura=null
+ // El Android flojo va sin historial: una pasada menos por cuadro y dos imágenes de pantalla menos en memoria.
+ let anterior=0,activo=!ligero,lectura=null,escritura=null
  const pedida=llaves.get('escala3d')
  // Sin orden en la dirección ni del escalador, la decide el tamaño del lienzo.
  let permitir=true,parte=1,escala3d=reduccion(pedida,0),automatica=pedida===null&&!!consola&&llaves.get('reconstruir')!=='0'

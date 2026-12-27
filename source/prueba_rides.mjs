@@ -25,6 +25,7 @@ const runtime=rides
  .replace("import {T,scene} from './render.js'","import * as T from '"+three+"';const scene=new T.Scene()")
  .replace("import {ubicarAuto} from './cars.js'","const ubicarAuto=(q,x,z,a)=>{q.x=x;q.z=z;q.a=a;q.obj.position.set(x,0,z);q.obj.rotation.set(0,-a,0,'YXZ')}")
  .replace("from './autosReales.js'","from '"+pathToFileURL(new URL('../dist/autosReales.js',import.meta.url).pathname).href+"'")
+ .replace("from './jinete.js'","from '"+pathToFileURL(new URL('../dist/jinete.js',import.meta.url).pathname).href+"'")
 const runtimePath=join(tmpdir(),'rides-three-'+process.pid+'.mjs')
 await writeFile(runtimePath,runtime)
 // Primera pasada sin las mallas reales: todos usan la versión generada.

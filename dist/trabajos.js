@@ -9,6 +9,7 @@
 // ciudad: paradas con nombre cuando hay una a buena distancia y, si no, un
 // punto de calle. El destino lejano se ajusta a la calzada cuando su sector
 // ya está cargado. Los viajes se encadenan y la racha sube la paga.
+import {cierre} from './calzadaCerrada.js'
 import {puntoMini} from './personajes.js'
 import {arsenal,pesos} from './arsenal.js'
 import {calleCercana,bloqueo} from './espacio.js'
@@ -106,7 +107,7 @@ export function trabajos({T,scene,p,altura,say,hud,gente,paradas=[],ocupado=()=>
   for(let i=0;i<intentos;i++){
    const r=rmin+Math.random()*(rmax-rmin),g=Math.random()*Math.PI*2
    const x=cx+Math.sin(g)*r,z=cz-Math.cos(g)*r
-   if(!interiorMapa(x,z,12))continue
+   if(!interiorMapa(x,z,12)||cierre.dentro?.(x,z))continue
    const [d,nombre,a]=calleCercana(x,z)
    // d es la distancia al borde de la vía: negativa dentro de la calzada
    if(!(d<-1.6)||!Number.isFinite(a)||bloqueo(x,z,1.2,null,false))continue
