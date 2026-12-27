@@ -46,13 +46,22 @@ export function flotaTM(capa,crear,altura,offsetPuente){
  }
  // Cota de un bus que aparece o que vuelve a estar cerca: se camina su ruta desde 400 m atrás, como si hubiera llegado
  // rodando. Con la clase del tramo no basta: la zanja de la 26 es «superficie» en el recorrido y el bus quedaba en el aire.
- const apoyo={}
+ const apoyo={},ejeRuta=[0,0]
+ // Arrimado al andén, el bus se corre hasta 4,7 m del eje y puede quedar fuera del tablero o de la rampa, que siguen el
+ // eje. Si ahí no hay cota manda la del eje: sin eso perdía la rampa al salir de Comuneros y pasaba bajo la glorieta.
+ function cotaRuta(r,d,x,z,a,previo){
+  const h=offsetPuente(x,z,a,previo)
+  if(h||!desvio(r,d))return h||0
+  sobreEje(r,d,ejeRuta)
+  return offsetPuente(ejeRuta[0],ejeRuta[1],a,previo)||0
+ }
  function cotaEn(r,d){
   const desde=max(0,d-400),n=ceil((d-desde)/1.2)
   let h=claseEn(r,desde)===1?NaN:-Infinity
   for(let i=0;i<=n;i++){
-   posar(r,n?desde+(d-desde)*i/n:d,apoyo)
-   h=offsetPuente(apoyo.x,apoyo.z,apoyo.a,h)||0
+   const s=n?desde+(d-desde)*i/n:d
+   posar(r,s,apoyo)
+   h=cotaRuta(r,s,apoyo.x,apoyo.z,apoyo.a,h)
   }
   return h
  }
@@ -266,7 +275,7 @@ export function flotaTM(capa,crear,altura,offsetPuente){
   const cerca=d2<(rango+40)**2
   if(cerca&&!q.disponible&&!q.tomado)q.offset=cotaEn(q.r,q.d)
   q.disponible=cerca
-  if(q.disponible||!(q.offset===0))q.offset=offsetPuente(x,z,q.a,q.offset)||0
+  if(q.disponible||!(q.offset===0))q.offset=q.tomado?offsetPuente(x,z,q.a,q.offset)||0:cotaRuta(q.r,q.d,x,z,q.a,q.offset)
   if(d2>rango*rango){
    if(q.modelo)q.modelo.grupo.visible=false
    else if(d2<(rango+90)**2&&d2<distancia){candidato=q;distancia=d2}
@@ -278,7 +287,10 @@ export function flotaTM(capa,crear,altura,offsetPuente){
   const {grupo,animar,interior}=q.modelo
   if(!grupo.parent)capa.add(grupo)
   const fx=x+DELANTE*sin(q.a),fz=z-DELANTE*cos(q.a),bx=x-ATRAS*sin(q.b),bz=z+ATRAS*cos(q.b)
-  const desde=offsetPuente(bx,bz,q.b,q.offset)||0,hasta=offsetPuente(fx,fz,q.a,q.offset)||0
+  // Con el bus a más de 0,9 m un eje no puede estar a ras: la rampa quebró más de lo que admite la búsqueda.
+  const apoyado=abs(q.offset)>.9?q.offset:0
+  const desde=(q.tomado?offsetPuente(bx,bz,q.b,q.offset):cotaRuta(q.r,q.d-ATRAS,bx,bz,q.b,q.offset))||apoyado
+  const hasta=(q.tomado?offsetPuente(fx,fz,q.a,q.offset):cotaRuta(q.r,q.d+DELANTE,fx,fz,q.a,q.offset))||apoyado
   const inclinacion=atan2(altura(fx,fz)+hasta-altura(bx,bz)-desde,DELANTE+ATRAS)
   const ex=cos(q.a)*1.12,ez=sin(q.a)*1.12
   const balanceo=q.offset>.5?0:atan2(altura(x+ex,z+ez)-altura(x-ex,z-ez),2.24)
