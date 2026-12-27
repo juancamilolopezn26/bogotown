@@ -237,7 +237,7 @@ for(const clave of ['h1','sprinter',...taxis]){
  else meta.rotulo.c=valores('color')
 }
 // Sin color por vértice: van con la placa, no con la moldura (autosReales.js).
-for(const [clave,meta] of Object.entries(indice))if(meta.bus){
+for(const [clave,meta] of Object.entries(indice))if(meta.bus?.rutero){
  cargar(clave,['chapa','luna','moldura','faro'])
  const g=rotulosBus(clave),valores=k=>Array.from(g.attributes[k].array,x=>+x.toFixed(5))
  meta.rotulo={p:valores('position'),n:valores('normal'),i:[...g.index.array],uv:valores('uv')}

@@ -1,6 +1,7 @@
 // Cuándo sale una ambulancia al tráfico y cuál va en emergencia. Hay pocas: de vez en cuando pasa una por
 // cualquier barrio y cerca de un hospital casi siempre hay una o dos. transito.js las mueve.
 import {hospitales} from './urgencias.js'
+import {turnosCriollos,reiniciarCriollos} from './criollos.js'
 const CERCA=600
 export const ambulancias=[]
 let espera=-1
@@ -11,6 +12,7 @@ export function cercaDeHospital(x,z){
 }
 // q.turno: puede circular; q.emergencia: va con sirena y a toda. Al perderse de vista acaba el turno (acabarTurno).
 export function darTurnos(p,dt){
+ turnosCriollos(p,dt)
  if(!ambulancias.length)return
  let activas=0,libre=null
  for(const q of ambulancias)if(q.turno||q.desplazado===true||q===p.seat)activas++;else libre??=q
@@ -26,4 +28,4 @@ export function darTurnos(p,dt){
  espera=cerca?entre(35,90):entre(60,150)
 }
 export function acabarTurno(q){q.turno=q.emergencia=false}
-export function reiniciarTurnos(){espera=-1;for(const q of ambulancias)acabarTurno(q)}
+export function reiniciarTurnos(){reiniciarCriollos();espera=-1;for(const q of ambulancias)acabarTurno(q)}

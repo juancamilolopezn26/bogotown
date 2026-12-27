@@ -1,3 +1,4 @@
+import {tocar} from './rumba.js'
 import {cargarPaisaje,paisajeSonoro} from './paisajeSonoro.js'
 import {coberturaEn} from './sueloPintado.js'
 import {sonidosTM} from './sonidosTM.js'
@@ -138,7 +139,9 @@ function combustion(c){
  return b
 }
 const limitar=x=>Math.max(0,Math.min(1,x))
-const bici=q=>q?.tipo==='bike'||q?.tipo==='ebike'
+const bici=q=>q?.tipo==='bike'||q?.tipo==='ebike'||q?.real==='bicitaxi'
+// Sin puertas: al subirse no suena ninguna.
+const abierto=q=>q?.real==='willys'||q?.real==='bicitaxi'||q?.real==='chiva'
 const lateral=(dx,dz,a)=>Math.max(-.92,Math.min(.92,(dx*Math.cos(a)+dz*Math.sin(a))/Math.max(1,Math.hypot(dx,dz))))
 
 // Índices de las voces en source/eldorado/avisos.json, en orden de pista.
@@ -420,14 +423,14 @@ export function sonidos({contexto,oyente,mobile=false,distanciaCalle,piso}){
   const c=contexto();if(!c)return
   preparar(c)
   const t=c.currentTime
-  if(banco&&!q.ride){
+  if(banco&&!q.ride&&!abierto(q)){
    muestra(exterior,t,6.1,.76,.32)
    muestra(exterior,t+.48,7,.51,.51,q.suv?.9:1)
    if(subir)muestra(mezcla,t+.32,8.5,1.43,.17,q.sport?1.14:1)
    return
   }
   pulso(mezcla,t,.085,.16,3900,1450)
-  if(!q.ride){
+  if(!q.ride&&!abierto(q)){
    pulso(mezcla,t+.082,.22,.32,1250,180)
    pulso(mezcla,t+.085,.25,.19,116,52,'sine')
   }
@@ -445,7 +448,7 @@ export function sonidos({contexto,oyente,mobile=false,distanciaCalle,piso}){
    pulso(entrada,t+.07,.45,.42,2950,2950,'sine')
    return
   }
-  const f=q.suv?345:q.taxi?430:q.ride?510:396
+  const f=q.real==='renault4'?470:q.real==='willys'?318:q.real==='chiva'?262:q.suv?345:q.taxi?430:q.ride?510:396
   for(const hz of [f,f*1.24])pulso(entrada,t,.29,.74,hz,hz*.986,'sawtooth',.13)
  }
  function pisada(t,g,lado=pie){
@@ -791,5 +794,23 @@ export function sonidos({contexto,oyente,mobile=false,distanciaCalle,piso}){
    parar(cola=.05){vol.gain.setTargetAtTime(0,c.currentTime,cola);o.stop(c.currentTime+6*cola);lfo.stop(c.currentTime+6*cola)}
   }
  }
- return {cargar,actualizar,campana,detenerAviso,puerta,choque,pito,gesto,disparo,vacio,compra,sirena}
+ // La música de la chiva (rumba.js), con su sitio en la calle. A bordo suena de lleno.
+ function rumba(tonada){
+  const c=contexto();if(!c)return {mover(){},parar(){}}
+  preparar(c)
+  const vol=c.createGain(),f=c.createBiquadFilter(),pan=c.createStereoPanner(),seguir=tocar(pulso,vol,tonada)
+  vol.gain.value=0;f.type='lowpass';f.frequency.value=6500
+  vol.connect(f).connect(pan).connect(mezcla)
+  return {
+   mover(x,z){
+    const q=oyente(),dx=x-q.x,dz=z-q.z,d=Math.hypot(dx,dz),t=c.currentTime
+    vol.gain.setTargetAtTime(.17/(1+(d/13)**1.6),t,.12)
+    f.frequency.setTargetAtTime(Math.max(500,6500/(1+d/22)),t,.12)
+    pan.pan.setTargetAtTime(d<1?0:lateral(dx,dz,q.a),t,.12)
+    seguir(t)
+   },
+   parar(){vol.gain.cancelScheduledValues(c.currentTime);vol.gain.setTargetAtTime(0,c.currentTime,.06);setTimeout(()=>pan.disconnect(),700)}
+  }
+ }
+ return {cargar,actualizar,campana,detenerAviso,puerta,choque,pito,gesto,disparo,vacio,compra,sirena,rumba}
 }

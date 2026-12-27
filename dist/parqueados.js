@@ -125,15 +125,17 @@ function opciones(red,p,radio,dx,dz) {
   return lista.sort((a,b)=>a.orden-b.orden || a.id-b.id)
 }
 
-function libre({x,z,a,u,v,privado},p) {
+function libre({x,z,a,u,v,privado,modelo},p) {
   if (abs(p.x-x)<3.8 && abs(p.z-z)<3.8) return false
   for (const lista of [cars,traffic]) for (const q of lista) {
     if (!q.obj.visible && q!==p.seat || abs(q.nivel||0)>2.4) continue
     const dx=q.x-x,dz=q.z-z
-    if (abs(dx)>5.3 || abs(dz)>5.3) continue
+    // La chiva es el único bus que se parquea en la calle: mide el doble que un carro.
+    const extra=(modelo==='chiva'?2.35:0)+(q.real==='chiva'?2.35:0)
+    if (abs(dx)>5.3+extra || abs(dz)>5.3+extra) continue
     const f=abs(dx*u+dz*v), t=abs(dx*v-dz*u)
     const paralelo=abs(cos(q.a-a)), cruzado=abs(sin(q.a-a))
-    if (f<2.36+2.27*paralelo+.99*cruzado && t<1.07+.99*paralelo+2.27*cruzado) return false
+    if (f<2.36+extra+2.27*paralelo+.99*cruzado && t<1.07+.99*paralelo+2.27*cruzado) return false
   }
   for (const d of apartados) {
     const X=x+d*u,Z=z+d*v
@@ -187,8 +189,8 @@ export function parqueados(crear,mobile) {
       if(!q.propio)q.propio=[q.real,q.pintura.color.getHex(),q.num,!!q.taxi]
       revestirAuto(q,s.modelo,s.color,s.placa,s.taxi,s.publico)
     }
-    // El que hizo de bus o de ambulancia vuelve a ser carro antes de parquear en la calle.
-    else if(q.bus||q.real==='ambulancia'&&q.propio)revestirAuto(q,...q.propio)
+    // El que hizo de bus, de ambulancia o de bicitaxi vuelve a ser carro antes de parquear en la calle.
+    else if(q.bus||(q.real==='ambulancia'||q.real==='bicitaxi')&&q.propio)revestirAuto(q,...q.propio)
     const d=s.centrado?q.centroZ||0:0
     ubicarAuto(q,s.x+d*sin(s.a),s.z-d*cos(s.a),s.a)
     q.obj.visible=true
@@ -351,7 +353,7 @@ export function parqueados(crear,mobile) {
   }
   // El que llega a un cupo que tenía carro quieto se viste como ese, para que al
   // alejarse el relevo no se note.
-  const disponible=q=>q.real&&!q.taxi&&!q.bus&&q.real!=='ambulancia'&&!posiciones.has(q)
+  const disponible=q=>q.real&&!q.taxi&&!q.bus&&q.real!=='ambulancia'&&q.real!=='bicitaxi'&&!posiciones.has(q)
   function prestar(c) {
     const libres=pool.filter(disponible)
     const q=c.modelo?relevar(libres,c):libres.find(q=>q.detalles)||libres[0]

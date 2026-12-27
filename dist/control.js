@@ -176,12 +176,12 @@ function dinamica(p,c,dt,f,s,freno){
  const maxSpeed=propio?propio[0]:bus?16.7:c.ride?(bici?10:21):c.sport?28:van?17:c.suv?20:19
  const potencia=propio?propio[1]:bus?3.65:c.ride?(bici?2.65:6.2):c.sport?9.2:van?4.45:c.suv?5.7:6.6
  const friccion=(bici?.46:c.ride?.72:.95)+.006*p.v*p.v
- const gravedad=clip(9.81*sin(c.inclinacionVial??c.obj.rotation.x),-4.25,4.25)
+ const gravedad=(c.real==='willys'?.45:1)*clip(9.81*sin(c.inclinacionVial??c.obj.rotation.x),-4.25,4.25)
  const opuesto=f*p.v<0,detener=freno||opuesto
  const fuerza=detener?0:f*(f<0?(bici?1.9:4.6):potencia)*(1-.28*velocidad/maxSpeed)
  const retencion=freno?(bici?6:c.ride?9:van?10:14):opuesto?abs(f)*(bici?4.8:van?7:10):0
  const siguiente=p.v+(fuerza-((f||velocidad>.55)&&!freno?gravedad:0))*dt
- p.v=clip(Math.sign(siguiente)*max(0,abs(siguiente)-(retencion+friccion)*dt),-(bici?1.7:c.ride||bus?3:7),maxSpeed)
+ p.v=clip(Math.sign(siguiente)*max(0,abs(siguiente)-(retencion+friccion)*dt),-(bici||c.real==='bicitaxi'?1.7:c.ride||bus?3:7),maxSpeed)
  if(detener&&anterior*p.v<=0)p.v=0
  const ritmo=s*p.steer<=0?10.6:(c.ride?10:8.7)/(1+.036*velocidad)
  p.steer+=(s-p.steer)*(1-Math.exp(-ritmo*dt))
@@ -216,14 +216,18 @@ const POR_MODELO={
  hilux8:[19.5,5.6,5.9],frontier:[19.5,5.5,5.9],ranger:[20.5,6,6],
  // Carga y pasajeros
  kangoo:[16.5,4.6,5.6],h1:[17,4.5,5.3],trafic:[16.5,4.3,5.2],ducato:[15.5,4,5],n300:[13.5,3.6,4.8],
- nhr:[13.5,3.2,4.6],sprinter:[15,3.5,4.6]
+ nhr:[13.5,3.2,4.6],sprinter:[15,3.5,4.6],
+ // Criollos: el Renault 4 se acuesta en las curvas, el Willys es corto de motor pero trepa lo que sea y el bicitaxi no pasa de trote.
+ renault4:[13.5,4.1,5.9],willys:[15,5.2,5.6],bicitaxi:[8.3,2.6,4.6]
 }
+// Cuánto se inclina la carrocería en curva, por m/s² de costado.
+const BALANCEO={renault4:.0125,willys:.0068,chiva:.0075,bicitaxi:.0045}
 const POR_MOTO={'Honda PCX 160':[18.5,5.9,6.6],'Motoneta':[18.5,5.9,6.6],'Yamaha YBR 125':[17.5,5.4,6.6],'Street 150':[17.5,5.4,6.6],'Trail':[20,6.2,6.9],
  'Honda Super Cub':[15.5,4.7,6.3],'Motoneta clásica':[15.5,4.7,6.3],'Naked 200':[21,6.6,6.9],'Naked 150':[23,7.2,7.1],
  'Rappi reparto en moto':[17.5,5.3,6.4],'Bajaj Pulsar 135':[21,6.6,6.9],'Yamaha FZ16':[23,7.2,7.1]}
 const DEPORTIVO=[31,10.4,9.2],TAXI=[17.5,5.6,7.2]
 // El de carretera pesa 16 toneladas: arranca despacio y sólo corre en recta larga.
-const POR_BUS={intermunicipal:[22,2.4,3.4]}
+const POR_BUS={intermunicipal:[22,2.4,3.4],chiva:[15.5,2.9,3.3]}
 function rendimiento(c){
  // La reserva de parqueados reutiliza un mismo objeto para distintos modelos.
  return c.sport?DEPORTIVO:c.ride?POR_MOTO[c.modelo]||null:c.taxi?TAXI:POR_MODELO[c.real]||null
@@ -255,7 +259,7 @@ export function step(dt,f,s,brake,run,piso,marcha){
    // la suspensión visual al cálculo de gravedad ni al de colisiones.
    if(c.inclinacionVial==null)c.inclinacionVial=c.obj.rotation.x
    c.obj.rotation.x+=p.empuje*(c.ride?.0021:c.sport?.0016:.0027)
-   c.obj.rotation.z+=(c.ride?-Math.atan(p.balance/9.81)*.76:p.balance*(c.sport?.002:c.suv?.005:.0037))
+   c.obj.rotation.z+=(c.ride?-Math.atan(p.balance/9.81)*.76:p.balance*(c.sport?.002:BALANCEO[c.real]??(c.suv?.005:.0037)))
    if(c.wheels)for(let w of c.wheels)w.rotation.x-=dt*p.v/.357
   }
  }else{

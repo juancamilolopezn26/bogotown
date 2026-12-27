@@ -13,6 +13,8 @@ import {mirada,orientar} from './mirada.js'
 import {mandoListo,segun,doble,glifo} from './leyendas.js'
 import {circular} from "./rodantes.js"
 import {ambulancias} from './ambulancias.js'
+import {criollos,nombreCriollo,muestra} from './criollos.js'
+import {fiesta} from './rumba.js'
 import {anticipoTransito,transito,limpiarTransito,zonaExterior,rutaLigera,muestraLigera} from './transito.js'
 import {repartirSubidas} from './subidas.js'
 import {telefono} from './telefono.js'
@@ -235,7 +237,7 @@ const inicios=new Map([
  ['subida',[1582,2400.7,1.765,.10]],['cerros',[420,-989,1.57,.094]],['ladera',[1317.9,2379.1,1.951,.12]],
  ['calle100',[1001.41,-999.5,1.49,.13]],['virrey',[94.9,432.1,1.56,.08]],
  ['torre90',[-112,289,1.236,.38]],['sigma',[-272,-552,.302,.55]],['teleport',[922,-2462,.961,.56]],
- ['parque93',[393,-139.2,1.613,.065]],['seki',[1.21,-78.33,.425,.14]],
+ ['parque93',[393,-139.2,1.613,.065]],['criollos',muestra],['seki',[1.21,-78.33,.425,.14]],
  ['93b',[-16.1,-231.1,-2.61,.12]],['cime',[1.41,-122.2,.88,.1]],
  ['norte',[1.41,-122.2,0,.08]],['portones',[1.21,-78.33,-1.63,.1]],
  ['accesos',[1.41,-122.2,2.01,.13]]
@@ -252,6 +254,7 @@ paradasCiudad.push(
  ['Santuario de Monserrate · Santa Fe','Cerro de Monserrate',3377.9,7245.1,-.45,.13],
  ['Santuario de Guadalupe · Santa Fe','Cerro de Guadalupe',4151,8495,.57,.4],
  ['Guadalupe · redondel y parqueadero','Vía al Cerro de Guadalupe',4264,8480,-.5,.06],
+ ['Vehículos criollos: chiva, Willys, Renault 4 y bicitaxi','Calle 93A',...muestra],
  ['Andino · entrada oriental','Carrera 11',563,1023,-1.94,.23],
  ['Centro Felicidad','Chapinero',548,1113,2.45,.29],
  ['La Tavola · Parque Japón','Calle 86A',583,619,-2.92,.095],
@@ -917,7 +920,10 @@ $('#speed').style.pointerEvents='auto';$('#speed').onclick=switchCam;$('#action'
 const botonPito=document.createElement('button')
 botonPito.className='round'
 botonPito.style.cssText='position:absolute;right:0;top:49px;width:64px;border-radius:22px;font-size:13px;font-weight:600'
-botonPito.onclick=pitar
+botonPito.onclick=tocarPito
+// En la chiva el pito es la rumba: música y luces.
+const rumba=fiesta({p,ruidos,say,tr,haySonido:()=>sound})
+function tocarPito(){if(p.seat?.real==='chiva')rumba.alternar();else pitar()}
 // En la ambulancia el pito pasa por los dos tonos de la sirena y la apaga. Las balizas van con ella, también sin sonido.
 const TONOS_SIRENA=[['larga','Sirena larga'],['doble','Sirena de dos tonos']]
 let sirena=null,tonoSirena=-1,autoSirena=null
@@ -953,7 +959,7 @@ if(mobile)$('#tools').append(botonPito)
 function updateUI(){
  let on=!!p.seat
  botonPito.hidden=!on||!!p.seat.avion
- botonPito.textContent=p.seat?.tipo==='bike'||p.seat?.tipo==='ebike'?tr('Timbre'):p.seat?.real==='ambulancia'?tr('Sirena'):tr('Pito')
+ botonPito.textContent=p.seat?.tipo==='bike'||p.seat?.tipo==='ebike'||p.seat?.real==='bicitaxi'?tr('Timbre'):p.seat?.real==='chiva'?tr('Rumba'):p.seat?.real==='ambulancia'?tr('Sirena'):tr('Pito')
  const espacio=tr('Espacio'),camara=tr('Cámara')
  const controles=on?`<kbd>W A S D</kbd><span>${tr('Conducir')}</span><kbd>C</kbd><span>${camara}</span><kbd>${espacio}</kbd><span>${tr('Frenar')}</span><kbd class="ancho">B</kbd><span class="ancho">${botonPito.textContent}</span>`:`<kbd>W A S D</kbd><span>${tr('Mover')}</span><kbd>⇧</kbd><span>${tr('Correr')}</span><kbd>${espacio}</kbd><span>${tr('Saltar')}</span><kbd class="ancho">C</kbd><span class="ancho">${camara}</span>`
  // Cada glifo viaja con su texto; «menos» es lo que se quita primero si no cabe.
@@ -982,7 +988,7 @@ addEventListener('keydown',e=>{
  if(e.code==='KeyC')switchCam()
  if(e.code==='KeyV')panorama()
  if(e.code==='KeyR'){volver()}
- if(e.code==='KeyB'&&p.seat&&!p.seat.avion&&!(e.repeat&&p.seat.real==='ambulancia'))pitar()
+ if(e.code==='KeyB'&&p.seat&&!p.seat.avion&&!(e.repeat&&p.seat.real==='ambulancia'))tocarPito()
  if(e.code==='KeyM')audio()
  if(e.code==='KeyK')camello.alternar()
  if(!pruebas)return
@@ -1008,7 +1014,7 @@ mandoListo.then(m=>{joy=m.mando(document,{p,
  desconectado:()=>{if(!paused){pause();$('#sinMando').hidden=false}},
  interfaz:()=>photo(),panorama,enMapa:navegacion.mando,
  mirar:raton.rotar,atacar:jugador.gatillos,saltar:()=>jugador.tecla('Space'),arma:()=>jugador.tecla('KeyQ'),
- usar:use,camara:switchCam,pausa:pause,mapa:()=>$('#mini').click(),camello:()=>camello.alternar(),pito:pitar})}).catch(e=>console.warn('Mando',e))
+ usar:use,camara:switchCam,pausa:pause,mapa:()=>$('#mini').click(),camello:()=>camello.alternar(),pito:tocarPito})}).catch(e=>console.warn('Mando',e))
 const pad=$('#pad')
 let zonaPad
 function stickMove(e){
@@ -1159,6 +1165,8 @@ function cam(dt){
   const peso=clamp(piso.offset/.65,0,1)
   // El furgón de la ambulancia tapa la vía desde la cámara de un carro: va más alta, más atrás y mira más adelante.
   const bus=p.seat.tm||p.seat.bus,furgon=p.seat.real==='ambulancia'
+  // El Willys va cargado hasta arriba y el bicitaxi es alto: un poco más lejos que un carro.
+  const cargado=p.seat.real==='willys'||p.seat.real==='bicitaxi'
   if(hood){
    // ojo: la cabina del intermunicipal tiene tablero y timón, y se mira desde los ojos del conductor.
    const ojo=p.seat.bus?.ojo,lado=ojo?ojo[0]:-.32,f=ojo?-ojo[2]:p.seat.tm?9.3:p.seat.bus?p.seat.bus.puerta+.65:0
@@ -1169,11 +1177,11 @@ function cam(dt){
    const seguimiento=1-clamp(abs(p.aim)*1.45,0,1),plano=cine?toma(bus?'bus':furgon?'furgon':p.seat.ride?'moto':'carro'):null
    {const r=p.a-sigue.rumbo(p,dt);if(plano)a-=Math.atan2(sin(r),cos(r))*seguimiento}
    if(!plano)a-=(p.arrastre||0)*seguimiento
-   let d=(plano?plano.d:bus?14:furgon?10:p.seat.ride?5.18:6.74)+abs(p.v)*(plano?.03:.066)+(p.empuje||0)*(plano?.09:.038)
+   let d=(plano?plano.d:bus?14:furgon?10:cargado?7.6:p.seat.ride?5.18:6.74)+abs(p.v)*(plano?.03:.066)+(p.empuje||0)*(plano?.09:.038)
    if(sigue.nuevo)detras.reiniciar()
    const entera=d
    d=detras.medir(d,(r,g)=>piso.bloqueaCamara(p.x-r*sin(a+g),p.z+r*cos(a+g),.12),dt)
-   let y=clamp((plano?plano.y:bus?6.4:furgon?5.4:p.seat.ride?2.63:3.12)-p.pitch*(plano?8:6.1)-(p.empuje||0)*.011,plano?.8:1.15,bus?9:furgon?8:5.82)+(1-d/entera)*1.1+(bus||furgon?0:1.35*detras.alzar(r=>tocaVehiculo(p.x-r*sin(a),p.z+r*cos(a),.3,p.seat,p.seat.nivel||0),entera,dt))
+   let y=clamp((plano?plano.y:bus?6.4:furgon?5.4:cargado?3.75:p.seat.ride?2.63:3.12)-p.pitch*(plano?8:6.1)-(p.empuje||0)*.011,plano?.8:1.15,bus?9:furgon?8:5.82)+(1-d/entera)*1.1+(bus||furgon?0:1.35*detras.alzar(r=>tocaVehiculo(p.x-r*sin(a),p.z+r*cos(a),.3,p.seat,p.seat.nivel||0),entera,dt))
    camera.position.set(p.x-d*sin(a),y+piso.offset+piso.apoyoAuto,p.z+d*cos(a))
    const frente=plano?4:furgon?5.5:2.5,ax=p.x+sin(a)*frente,az=p.z-cos(a)*frente
    const base=altura(camera.position.x,camera.position.z)
@@ -1289,6 +1297,7 @@ function tick(now){
   if(sound&&!p.seat?.avion)ruidos.actualizar(dt,p,jugador.estado,f,freno,traffic,hour>.55,piso.buses,entorno,piso.troncal)
   if(autoSirena)llevarSirena()
   sirenasDelTrafico()
+  rumba.actualizar(criollos)
   desgasteAutos.actualizar(dt,p)
   if(!quieta){
   vida(p,dt,now,entorno)
@@ -1329,7 +1338,7 @@ function tick(now){
    else if(comida&&(jugadorSalud.vida<100||!cerca))informar('#action span',tr('Comprar {comida} · {precio}',{comida:tr(comida.nombre),precio:pesos(comida.precio)}))
    else if(cerca){
     const quitar=!cerca.ride?'Quitar carro':cerca.tipo==='bike'?'Quitar bicicleta':'Quitar moto'
-    informar('#action span',cerca.avion?tr('Subir a la avioneta'):cerca.tm?tr('Manejar TransMilenio'):cerca.bus?tr(cerca.bus.servicio==='intermunicipal'?'Manejar bus intermunicipal':'Manejar SITP'):ocupado(cerca)?tr(quitar):cerca.ride?tr('Subir a {modelo}',{modelo:tr(cerca.modelo)}):tr('Subir al carro'))
+    informar('#action span',cerca.avion?tr('Subir a la avioneta'):cerca.tm?tr('Manejar TransMilenio'):cerca.bus?tr(cerca.real==='chiva'?'Manejar chiva':cerca.bus.servicio==='intermunicipal'?'Manejar bus intermunicipal':'Manejar SITP'):ocupado(cerca)?tr(quitar):cerca.ride?tr('Subir a {modelo}',{modelo:tr(cerca.modelo)}):nombreCriollo(cerca)?tr('Subir a {modelo}',{modelo:tr(nombreCriollo(cerca))}):tr('Subir al carro'))
    }
    if(p.seat){
     const estado=p.seat.salud??100

@@ -99,7 +99,7 @@ export function trabajos({T,scene,p,altura,say,hud,gente,paradas=[],ocupado=()=>
  aro.rotation.x=-Math.PI/2;aro.position.y=.4
  marca.add(columna,aro);marca.visible=false;scene.add(marca)
 
- const tipoDe=c=>c.ride?'domicilio':c.taxi?'taxi':c.real==='ambulancia'?'ambulancia':'app'
+ const tipoDe=c=>c.ride?'domicilio':c.taxi||c.real==='bicitaxi'?'taxi':c.real==='ambulancia'?'ambulancia':'app'
  const guardar=()=>{try{localStorage.setItem(CLAVE,JSON.stringify(totales))}catch{}}
 
  // Punto de calzada libre entre rmin y rmax metros de (cx, cz).
@@ -230,7 +230,7 @@ export function trabajos({T,scene,p,altura,say,hud,gente,paradas=[],ocupado=()=>
   if(!t){
    // Aviso para empezar: al volante, sin misión y casi quieto.
    ver=!!p.seat&&!p.seat.avion&&!ocupado()&&!buscado()&&Math.abs(p.v)<3
-   html=ver?`<b>💼 ${tr(TIPOS[tipoDe(p.seat)].nombre)}</b> · ${segun(tactil?tr('Toca para camellar'):tr('K para camellar')+(tipoDe(p.seat)==='ambulancia'?' · '+tr('B: sirena'):''),tr('Cruceta ↓ para camellar'))}`:''
+   html=ver?`<b>💼 ${tr(TIPOS[tipoDe(p.seat)].nombre)}</b> · ${segun(tactil?tr('Toca para camellar'):tr('K para camellar')+(tipoDe(p.seat)==='ambulancia'?' · '+tr('B: sirena'):p.seat.real==='chiva'?' · '+tr('B: rumba'):''),tr('Cruceta ↓ para camellar'))}`:''
   }else{
    const cfg=oficio(),llevar=fase==='llevar'
    const resta=llevar&&limite?Math.ceil(limite-reloj):null

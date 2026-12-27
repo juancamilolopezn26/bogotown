@@ -7,6 +7,8 @@ import {reflejar} from './metal.js'
 // cerca y se mueven; a 1/4 de resolución sus vidrios se ven en bloques.
 const reflejarAuto=(material,sonda,barniz=false)=>reflejar(material,sonda,barniz,true)
 import {ambulancias} from './ambulancias.js'
+import {criollos} from './criollos.js'
+import {mergeGeometries} from './BufferGeometryUtils.js'
 import {autoReal,autoListo,placasReales,placasTaxi,patrullaReal,texturaTaxi,texturaServicio,texturaBus,datosAuto,dosTintas,teñir,ordenarAutos,apurados} from './autosReales.js'
 import {pintarBus} from './rotulosBus.js'
 import {plan} from './planificador.js'
@@ -223,7 +225,10 @@ export const perfilesCarro=[
  // Los del patio del Terminal (salitreDBuses.js): se visten sobre la reserva de parqueados.
  ['Bus intermunicipal',1,1,1,1,'bus','intermunicipal',0],
  // Una sola en circulación, fuera del reparto (createCars).
- ['Ambulancia',1,1.1,1.5,1.12,'camion','ambulancia',0]
+ ['Ambulancia',1,1.1,1.5,1.12,'camion','ambulancia',0],
+ // Los criollos (criollos.js) también van fuera del reparto.
+ ['Chiva rumbera',1,1,1,1,'bus','chiva',0],['Renault 4',0,.9,.95,.88,'hatch','renault4',0],
+ ['Jeep Willys',1,.85,1.1,.85,'suv','willys',0],['Bicitaxi',1,.7,1.1,.65,'micro','bicitaxi',0]
 ]
 // Uno por cada veinte carros, más o menos. Los del núcleo hacen el circuito del
 // carril derecho de la 15 (r=3) y paran en sus refugios; los demás solo
@@ -886,7 +891,9 @@ function ruedas(q,centros){
   s.uniforms.ejes={value:centros};s.uniforms.escalaZ={value:q.obj.scale.y/q.obj.scale.z}
   s.uniforms.formaRueda={value:forma}
   s.uniforms.rodar={value:q.giro}
-  s.vertexShader='uniform vec4 ejes,rodar;uniform float escalaZ;uniform vec3 formaRueda;\n'+s.vertexShader
+  // La rueda delantera del bicitaxi va en el centro y gira sobre su propio eje.
+  s.uniforms.viaDelantera={value:datosAuto(q.real)?.triciclo?0:1}
+  s.vertexShader='uniform vec4 ejes,rodar;uniform float escalaZ,viaDelantera;uniform vec3 formaRueda;\n'+s.vertexShader
     .replace('#include <beginnormal_vertex>',`
      #include <beginnormal_vertex>
      mat2 avance=mat2(rodar.y,rodar.x,-rodar.x,rodar.y);
@@ -897,7 +904,7 @@ function ruedas(q,centros){
      objectNormal/=formaRueda;
     `).replace('#include <begin_vertex>',`
      #include <begin_vertex>
-     vec3 centro=vec3(sign(position.x)*ejes.x,ejes.y,position.z<0.?ejes.z:ejes.w);
+     vec3 centro=vec3(sign(position.x)*ejes.x*(position.z<0.?viaDelantera:1.),ejes.y,position.z<0.?ejes.z:ejes.w);
      transformed=(transformed-centro)/formaRueda;
      transformed.yz=avance*transformed.yz;
      if(position.z<0.)transformed.xz=rumbo*transformed.xz;
@@ -928,7 +935,7 @@ function crearManchas(){
   o.name='luz de balizas';o.visible=false;scene.add(o);manchasBaliza.push(o)
  }
 }
-function alumbrarCalle(q){
+function alumbrarCalle(q,fiesta=false){
  const noche=clamp((hour-.35)/.4,0,1)
  if(!noche||manchasUsadas===2)return
  if(!manchasBaliza.length)crearManchas()
@@ -937,7 +944,9 @@ function alumbrarCalle(q){
  // Del lado de la baliza prendida (las de tipo 4 van a la izquierda) y por encima del andén, que si no la corta en el sardinel.
  o.position.y+=.19;o.translateX(-2.2*cos(fase))
  const luz=noche*(20+4*cos(2*fase))
- o.material.color.setRGB(luz,luz*.05,luz*.04);o.visible=true
+ if(fiesta)o.material.color.setHSL(q.compas,.9,.42).multiplyScalar(luz*.7)
+ else o.material.color.setRGB(luz,luz*.05,luz*.04)
+ o.visible=true
 }
 function farosReales(q){
  q.urgencia??={value:0}
@@ -952,7 +961,11 @@ function farosReales(q){
    else if(tipoLuz<1.5)outgoingLight*=.46+encendido.y*1.9+.3*encendido.x;
    else if(tipoLuz<2.5)outgoingLight*=encendido.z*(vUv.y>.5?1.:-1.)>.5?2.6:.62;
    else if(tipoLuz<3.5)outgoingLight*=.8;
-   else outgoingLight=baliza*urgencia*(tipoLuz<4.5?1.:-1.)>.5?outgoingLight*3.+.14:outgoingLight*.13;
+   else{
+    // urgencia 2 es la rumba de la chiva: un grupo de bombillos siempre queda prendido mientras el otro parpadea.
+    float turno=baliza*(tipoLuz<4.5?1.:-1.);
+    outgoingLight=turno*urgencia>.5||urgencia>1.5&&turno>-.5?(urgencia>1.5?outgoingLight*2.2:outgoingLight*3.+.14):outgoingLight*(urgencia>1.5?.4:.13);
+   }
    #include <opaque_fragment>
   `)
  }
@@ -1111,7 +1124,9 @@ function personaReal(base,q){
   const b=g.boundingBox,{x:via,z:zd,w:zt}=base.dimensiones,avance=avanceCabina[perfilesCarro[q.perfilGeometria][5]]??.47
   g.translate(-.48*via-(b.min.x+b.max.x)/2,base.techo-.06-b.max.y,zd+avance*(zt-zd)-(b.min.z+b.max.z)/2)
  }
- return base.persona=g
+ // A cielo abierto también se le ven las piernas: vienen con la malla.
+ const piernas=base.partes.persona
+ return base.persona=piernas?mergeGeometries([g,piernas]):g
 }
 function prepararAuto(q){
  const {id}=q,base=plantilla(id,true,q.perfilGeometria),{dimensiones}=base
@@ -1128,8 +1143,8 @@ function prepararAuto(q){
  q.giro=new T.Vector4(0,1,0,1)
  q.luz=new T.Vector3();q.intermitente=0
  const materiales={chapa:q.pintura,moldura:acabado,luna:cristal,placa:decal(q.num,!q.taxi&&!q.especial&&!q.bus&&!q.publico,q.taxi?'taxi':q.especial&&base.real?'servicio':q.bus&&base.real?'bus':false,q.bus),rin:ruedas(q,dimensiones),faro:base.real?farosReales(q):faros(q),persona:conductor}
- // El intermunicipal trae sus bodegas y franjas en la malla: usa la pintura del carro tal cual.
- if(q.bus&&base.real&&!datosAuto(base.real).bus.intermunicipal){
+ // El intermunicipal y la chiva traen sus adornos en la malla: usan la pintura del carro tal cual.
+ if(q.bus&&base.real&&!datosAuto(base.real).bus.intermunicipal&&base.real!=='chiva'){
   // El modelo lejano sigue en su lote sin textura. Las coordenadas se
   // preparan una sola vez por carrocería de detalle.
   materiales.chapa=reflejarAuto(q.pintura.clone(),mats.sonda,true)
@@ -1288,6 +1303,11 @@ function mostrar(q,p,dt,conductor){
   const prendida=conductor&&!!(q===p.seat?q.sirena:q.emergencia)
   q.urgencia.value=prendida?1:0
   if(prendida)alumbrarCalle(q)
+ }else if(q.real==='chiva'){
+  // Los bombillos se alternan con el reloj de las balizas y la luz de la calle va cambiando de color.
+  const prendida=conductor&&!!q.fiesta
+  q.urgencia.value=prendida?2:0
+  if(prendida){q.compas=((q.compas||0)+dt*.23)%1;alumbrarCalle(q,true)}
  }
  if(!conductor){q.luz.set(0,0,0);return}
  const dx=q.x-q.ultimoX,dz=q.z-q.ultimoZ
@@ -1715,6 +1735,17 @@ export function createCars(){
   // A media lista: afuera salen primero los de adelante y rara vez todos (transito.js).
   traffic.splice(12,0,...ambulancias)
  }
+ // Uno de cada criollo, con las mismas reglas: afuera y por turnos (criollos.js).
+ criollos.length=0
+ for(const [clave,color,placa,lento] of [['chiva',0xc8202c,'SKB 207',8],['renault4',0xb8432f,'AFC 418',8.5],['willys',0x3d5a3a,'LUA 153',8],['bicitaxi',0x1f6fb0,'BIC 004',5.5]]){
+  const perfil=perfilesCarro.findIndex(p=>p[6]===clave)
+  if(perfil<0||!datosAuto(clave))continue
+  const q=add(0,0,0,color,1,placa,false,-1,perfil)
+  if(clave==='chiva'){q.bus={servicio:'chiva',ruta:'',destino:'',numero:'1',puerta:datosPuerta(q)??2};q.fiesta=true}
+  q.r=5;q.t=530;q.lento=lento;q.criollo=q.soloExterior=q.inactivo=true;q.obj.visible=false;q.x=q.z=1e5
+  criollos.push(q)
+ }
+ traffic.splice(16,0,...criollos)
  moveTraffic(0,{x:900,z:900})
  invitados.length=0
  const perfilInvitado=Math.max(0,perfilesCarro.findIndex(p=>p[6]==='logan2'))
@@ -1768,7 +1799,7 @@ export function revestirAuto(q,clave,color,num,taxi=false,publico=false){
   cantidades[q.grupo]--
   Object.assign(q,{id,taxi,suv:id===1,especial:false,perfilGeometria:perfil,dimensiones:base.dimensiones,real:clave,grupo:'real:'+clave,
    semiancho:base.ancho/2,semilargo:base.largo/2,centroZ:base.centroZ,contorno:null,cerca:false,hastaDetalle:0,bus:undefined})
-  if(ficha)q.bus={servicio:'intermunicipal',ruta:'',puerta:datosPuerta(q)??3,ojo:ficha.ojo}
+  if(ficha)q.bus={servicio:ficha.servicio??'intermunicipal',ruta:'',puerta:datosPuerta(q)??3,ojo:ficha.ojo}
   cantidades[q.grupo]=(cantidades[q.grupo]||0)+1
   for(const [i,g] of [partes.chapa,partes.moldura,partes.luna].entries())q.lejos[i].geometry=g
   q.sombra.scale.set(base.ancho*1.54/2.92,base.largo*1.29/5.93,1);q.sombra.position.z=ficha?base.centroZ:0;q.sombra.updateMatrix()

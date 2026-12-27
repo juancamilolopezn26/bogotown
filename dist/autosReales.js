@@ -342,7 +342,7 @@ async function pedir(){
   for(const [pieza,tabla] of Object.entries(meta.cerca)){
    await turno()
    abrirPieza()
-   partes[pieza]=geometria(datos,0,tabla,meta.escala,pieza==='luna'||pieza==='faro')
+   partes[pieza]=geometria(datos,0,tabla,meta.escala,pieza==='luna'||pieza==='faro'||pieza==='persona')
   }
   // El índice era una ventana sobre la malla abierta y la retenía entera, a 16 bytes por vértice. Se copia y lo demás se devuelve.
   for(const {index} of Object.values(partes))index.array=index.array.slice()

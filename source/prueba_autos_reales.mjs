@@ -25,7 +25,8 @@ const {cars,traffic,ampliar,mostrarAutos,ubicarAuto,perfilesCarro,scene,basePatr
 assert.deepEqual(perfilesCarro.map(q=>q[6]).sort(),modelos.sort())
 assert.equal(peticiones.size,3)
 maximo=0
-assert.equal(traffic.length,47)
+assert.equal(traffic.length,51)
+assert.deepEqual(traffic.filter(q=>q.criollo&&q.inactivo&&!q.obj.visible).map(q=>q.real),['chiva','renault4','willys','bicitaxi'])
 assert.equal(traffic.filter(q=>q.real==='ambulancia'&&q.inactivo&&!q.obj.visible).length,3)
 assert.equal(traffic.filter(q=>q.taxi).length,6)
 assert.deepEqual(traffic.filter(q=>q.especial).map(q=>q.real).sort(),['h1','h1','sprinter','sprinter'])
@@ -174,7 +175,7 @@ assert.deepEqual([...vistos].sort((a,b)=>a-b),[-1,0,1])
  a.tomado=true;noche.mostrarAutos({x:0,z:0,a:0,seat:null},.016)
  assert.ok(manchas(noche).every(o=>!o.visible),'al dejarla se apaga')
 }
-assert.ok(todos.filter(q=>q!==ambulancia).every(q=>q.detalles.find(m=>m.name==='faro').geometry.attributes.uv.array.every((v,i)=>i%2||v<3.6)))
+assert.ok(todos.filter(q=>q!==ambulancia&&q.real!=='chiva').every(q=>q.detalles.find(m=>m.name==='faro').geometry.attributes.uv.array.every((v,i)=>i%2||v<3.6)))
 // Las patrullas se turnan entre los modelos de la Policía, con franja,
 // letrero y baliza apoyada en el techo de cada malla.
 const patrullas=['duster1','frontier','logan2','trafic'].map(k=>{

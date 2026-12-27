@@ -41,7 +41,7 @@ function ocultar(q){
  q.obj.visible=false
  q.x=q.z=1e5
  circulando.delete(q)
- if(q.ambulancia)acabarTurno(q)
+ if(q.ambulancia||q.criollo)acabarTurno(q)
 }
 export function limpiarTransito(ocupado=null){
  for(const q of traffic)if(q!==ocupado&&(q.exterior||q.desplazado===true)){
@@ -397,6 +397,8 @@ const velocidades=[6.3,8.4,10.1,11.2]
 function colocar(q,p,{s,d,extra}){
  const r={...ruta(s,d,Math.imul(serie+1,0x9e3779b9),q.bus),corredor:q.bus}
  if(r.l-d<(q.bus||q.emergencia?200:56))return false
+ // El bicitaxi se queda en las calles del barrio.
+ if(q.lento<6&&s.tipo>1)return false
  if(extra){
   if(q.bus)return false
   segundoCarril(r,s)
@@ -421,6 +423,7 @@ function colocar(q,p,{s,d,extra}){
  r.tipo=s.tipo;r.orden=++serie
  r.vel=velocidades[s.tipo]+(serie*17%9)*.17
  if(q.bus)r.vel=min(r.vel,8)
+ if(q.lento)r.vel=min(r.vel,q.lento)
  r.v=r.vel*.9
  restablecer(q);q.subterraneo=capa;q.nivelRuta=nivelRuta;q.nivel=h;q.inactivo=false
  ubicarAuto(q,x,z,a);q.obj.visible=true;q.reincorporar=false;circulando.set(q,r)
@@ -866,8 +869,8 @@ function simular(p,dt,vecinas){
   espera-=dt
   darTurnos(p,dt)
   let cupo=traffic.length-quedanNucleo-desplazados.length
-  // Las ambulancias sin turno no cuentan: si no, se buscaría puesto para ellas todo el tiempo.
-  for(const q of ambulancias)if(!q.turno&&q!==p.seat&&q.exterior&&q.desplazado!==true)cupo--
+  // Las ambulancias y los criollos sin turno no cuentan: si no, se buscaría puesto para ellas todo el tiempo.
+  for(const q of traffic)if((q.ambulancia||q.criollo)&&!q.turno&&q!==p.seat&&q.exterior&&q.desplazado!==true)cupo--
   // Al avanzar, descartar propuestas viejas que ya quedaron atrás.
   if(enMarcha&&espera<=0&&!sembrando)candidatos.length=0
   if(circulando.size<cupo){
@@ -876,7 +879,7 @@ function simular(p,dt,vecinas){
    }
    let intentos=18,puestos=0
    for(const q of traffic){
-    if(q===p.seat||!q.exterior||q.desplazado===true||circulando.has(q)||q.ambulancia&&!q.turno)continue
+    if(q===p.seat||!q.exterior||q.desplazado===true||circulando.has(q)||(q.ambulancia||q.criollo)&&!q.turno)continue
     if(q.bus){
      // Solo un candidato de su corredor; sin él, el bus espera sin gastar los de los carros.
      const k=candidatos.findLastIndex(c=>!c.extra&&enCorredor(q.bus,c.s))

@@ -237,3 +237,21 @@ salón. Se descarga la primera vez que se entra a esa cámara, reemplaza al bus 
 bajarse. El cuerpo es el de la persona que lleva puesta el jugador, con las manos en el aro.
 `node source/autos/ver_cabina.mjs cabina.json [giro]` la vuelca y `mirar.py foto.jpg cabina.json dentro=-.62,2.37,-4.62,0,-5.4`
 la dibuja sin GPU. Los relojes salen lisos ahí: su lámina necesita un navegador.
+
+## Criollos (hechos por código)
+
+`criollos.py` arma la chiva rumbera, el Renault 4, el jeep Willys y el bicitaxi con las herramientas de `ambulancia.py`; no salen
+de mallas bajadas ni llevan escudos. Después de cambiar uno:
+
+```bash
+uv run -q --with numpy,scipy,shapely python -I source/autos/criollos.py chiva
+python3 source/autos/juntar.py <todas las claves de dist/autos/indice.json, en su orden>
+node source/autos/medio.mjs chiva
+node source/comprimir.mjs dist/autos
+uv run -q --with numba,numpy,pillow python -I source/autos/mirar.py salida.jpg chiva tono=c8202c 320,2,12,1.8,0
+```
+
+- La pieza `persona` son las piernas de quien maneja a la vista (`personaReal` en `cars.js` las une al conductor).
+- `triciclo` en la ficha: la rueda delantera va en x=0 y gira sobre su eje.
+- Los bombillos de la chiva son luces de tipo 4 y 5, como las balizas, y los prende la rumba (`dist/rumba.js`).
+- Dónde esperan parqueados y cuándo salen al tráfico: `dist/criollos.js`; lo revisa `source/prueba_criollos.mjs`.
