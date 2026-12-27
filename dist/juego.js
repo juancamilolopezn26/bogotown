@@ -34,7 +34,7 @@ import {cine,lentePara,acercarLente,toma,rezago,brazo} from './lente.js'
 import {actualizarTramos,materialTela} from './tramos.js'
 import {anticiparExcavacion} from './desniveles.js'
 import {primero,entradaCilindro,libre as tramoLibre} from './impactos.js'
-import {vida,bajarConductor,tocarPeaton,alarmaPeatones} from './vida.js'
+import {vida,bajarConductor,tocarPeaton,alarmaPeatones,entradaLejana,materialHuella} from './vida.js'
 import {perros} from './perros.js'
 import {deportistas} from './deportistas.js'
 import {desgaste} from './desgaste.js'
@@ -337,9 +337,14 @@ if(realistas.length)modeloInicial?.then(modelo=>{
  for(const alphaTest of [0,.45]){
   const tela=piel.material.clone()
   tela.alphaTest=alphaTest
-  const o=piel.clone(false)
-  o.material=tela
-  grupo.add(o)
+  // Quien va por la calle aparece poco a poco, y eso ya es otro programa (vida.js).
+  const calle=tela.clone()
+  entradaLejana(calle,{},true)
+  for(const material of [tela,calle]){
+   const o=piel.clone(false)
+   o.material=material
+   grupo.add(o)
+  }
  }
  if(precompilar?.paralelo||deUnoEnUno)precompilar?.(grupo)
  else pielInicial=grupo
@@ -361,14 +366,21 @@ ciudad.alcanceInicial=cercaInicial
 // cuadras: sin enlace en paralelo, pedidos todos al final eran varios segundos de carga sin nada más que hacer.
 async function pedirVariantes(goteo=false){
  const autos=programasAutos(),marcados=anticiparActores(autos)
- const calles=[...autos,materialTela(),...piso.anticipar,...anticiparExcavacion(mats,T)]
+ const calles=[...autos,materialTela(),materialHuella(),...piso.anticipar,...anticiparExcavacion(mats,T)]
  if(Math.hypot(p.x,p.z+115)<760)calles.push(...recorte94.anticipar)
  const figuras=[]
  if(Math.hypot(p.x-1750,p.z-8600)<1200){
   const {anticipoEstatua}=await import('./centroVida.js')
   figuras.push(anticipoEstatua(T))
  }
- return anticiparVariantes(T,scene,camera,renderer,mats.windows,calles,figuras,marcados,reflejar(mats.windows.clone(),mats.sonda),goteo?mallasAutos():[],goteo)
+ const mallas=goteo?mallasAutos():[],porLote=m=>new T.InstancedMesh(new T.BufferGeometry(),m,1)
+ mallas.push(...(piso.anticiparLotes?.()??[]).map(porLote))
+ // Los pilotos del tráfico llegan ya jugando. Con enlace en paralelo los espera la puerta; sin él se enlazaban en pleno cuadro.
+ if(!precompilar?.paralelo)await import('./pilotosTrafico.js').then(m=>{
+  const {material,silueta}=m.materialesPiloto(T),o=porLote(material)
+  o.userData.silueta=silueta;mallas.push(o)
+ }).catch(()=>{})
+ return anticiparVariantes(T,scene,camera,renderer,mats.windows,calles,figuras,marcados,reflejar(mats.windows.clone(),mats.sonda),mallas,goteo)
 }
 const sinVariantes=e=>console.warn('No se pudo adelantar el enlace de materiales.',e)
 let variantes=null

@@ -474,7 +474,7 @@ mat3x4 hueso(int h,ivec2 f,float k){
  let cerca=null,listos=0
  const alistar=(o)=>{
   o.boundingSphere=esfera;o.frustumCulled=true;o.matrixAutoUpdate=false;o.visible=false;o.receiveShadow=true;o.raycast=()=>{}
-  o.userData.soloSubida=true;o.userData.cuadro=cuadro
+  o.userData.soloSubida=o.userData.anticiparMateriales=true;o.userData.cuadro=cuadro
   o.position.set(ox,oy,oz);o.updateMatrix();o.matrixWorldNeedsUpdate=true
   mallas.push(o);scene?.add(o)
  }

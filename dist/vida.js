@@ -955,16 +955,21 @@ function pasoCharla(t,s){return paso((sin(.78*t+s)-.25)*2)}
 // solar en el fragmento, conservando el contacto de las plantas con el andén.
 const manchas=16
 let atributosHuella,indicesHuella
+export function materialHuella(){
+ if(sombra)return sombra
+ sombra=new T.ShadowMaterial({color:0x100e14,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
+ sombra.onBeforeCompile=s=>{
+  const v='varying vec4 vHuella;\n'
+  s.vertexShader=v+'attribute vec2 fuerza;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vHuella=vec4(uv, fuerza);')
+  s.fragmentShader=v+s.fragmentShader.replace('#include <tonemapping_fragment>',
+   // A la sombra la proyección del sol se apaga y el contacto (w=0) queda solo: ahí pesa más.
+   'gl_FragColor.a=min(.92,vHuella.z*(1.+mix(1.2,-.98,vHuella.w)*gl_FragColor.a))*(1.-smoothstep(.04,1.,dot(vHuella.xy,vHuella.xy)));\n#include <tonemapping_fragment>')
+ }
+ return sombra
+}
 function contacto(){
- if(!sombra){
-  sombra=new T.ShadowMaterial({color:0x100e14,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
-  sombra.onBeforeCompile=s=>{
-   const v='varying vec4 vHuella;\n'
-   s.vertexShader=v+'attribute vec2 fuerza;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vHuella=vec4(uv, fuerza);')
-   s.fragmentShader=v+s.fragmentShader.replace('#include <tonemapping_fragment>',
-    // A la sombra la proyección del sol se apaga y el contacto (w=0) queda solo: ahí pesa más.
-    'gl_FragColor.a=min(.92,vHuella.z*(1.+mix(1.2,-.98,vHuella.w)*gl_FragColor.a))*(1.-smoothstep(.04,1.,dot(vHuella.xy,vHuella.xy)));\n#include <tonemapping_fragment>')
-  }
+ materialHuella()
+ if(!atributosHuella){
   // Todas las poses usan los mismos cuadriláteros, UV y normales del andén.
   const normal=new Float32Array(12*manchas),uv=new Float32Array(8*manchas),indices=new Uint16Array(6*manchas)
   const esquinas=[-1,-1,-1,1,1,1,1,-1]
@@ -1206,7 +1211,7 @@ function animar(q,dt,t,x,z,d){
 
 // La silueta lejana entra gradualmente sin convertir la piel en un objeto
 // transparente ni tocar el alphaTest del pelo. Una sola variante por piel.
-function entradaLejana(m,q,realista){
+export function entradaLejana(m,q,realista){
  const anterior=m.onBeforeCompile
  q.cobertura={value:1}
  m.customProgramCacheKey=()=>realista?'persona-real-entrada':'chico-persona-11'

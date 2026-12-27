@@ -58,6 +58,18 @@ try{
  assert.equal(destino,previo);assert.equal(cara,3);assert.equal(nivel,2)
  while(espera.length){espera.shift()();ocioso.shift()()}
  assert.equal(espera.length,0)
+ // Lo que llega ya jugando y lo pide (perros, pasajeros, ciclovía) se adelanta; el resto conserva su carga en lote.
+ const llegado=new T.Mesh(geo,material()),callado=new T.Mesh(geo,material())
+ llegado.userData.anticiparMateriales=true
+ veces.length=0;sala.add(callado,llegado)
+ while(espera.length){espera.shift()();ocioso.shift()()}
+ assert.deepEqual(veces,[llegado.material])
+ // Un material sencillo con reflejo del cielo es otro programa; sin él, el de todos.
+ const cielo=new T.MeshPhongMaterial({envMap:new T.CubeTexture()})
+ veces.length=0;sinKHR(lote(new T.MeshPhongMaterial(),cielo))
+ while(espera.length){espera.shift()();ocioso.shift()()}
+ assert.deepEqual(veces,[cielo])
+ sala.remove(callado,llegado)
  const preparar=prepararProgramas(T,sala,cam,renderer)
  assert.equal(espera.length,1);assert.equal(preparados.length,0)
  espera.shift()();assert.equal(preparados.length,0)
@@ -268,7 +280,15 @@ try{
   }
  }}
  const variante=new T.MeshPhongMaterial()
- const completar=anticiparVariantes(T,sala,cam,sim,new T.MeshPhongMaterial(),[variante])
+ // El vidrio de las estaciones lleva la opacidad en el color; la multitud por instancias, su propia silueta.
+ const estacion=new T.MeshPhongMaterial({vertexColors:true}),multitud=new T.InstancedMesh(geo,new T.MeshStandardMaterial(),1)
+ estacion.userData.opacidadEnColor=true;multitud.userData.silueta=new T.MeshDepthMaterial()
+ const completar=anticiparVariantes(T,sala,cam,sim,new T.MeshPhongMaterial(),[variante,estacion],[],false,undefined,[multitud])
+ assert.equal(objetos.find(o=>o.material===estacion).geometry.attributes.color.itemSize,4)
+ assert.ok(objetos.includes(multitud))
+ assert.ok(objetos.some(o=>o.isInstancedMesh&&o.material===multitud.userData.silueta))
+ for(const [side,corte] of [[T.BackSide,.5],[T.DoubleSide,0]])assert.ok(objetos.some(({isSkinnedMesh,material:m})=>
+  !isSkinnedMesh&&m.isMeshDepthMaterial&&m.map&&m.side===side&&m.alphaTest===corte),'sombra de un letrero recortado')
  assert.ok(objetos.some(o=>o.material===variante))
  assert.ok(objetos.some(({material:m})=>m.isMeshStandardMaterial&&m.vertexColors&&!m.map))
  assert.ok(objetos.some(({material:m})=>m.isMeshPhongMaterial&&m.vertexColors&&m.map&&!m.alphaTest&&m.side===T.FrontSide))

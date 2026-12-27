@@ -140,7 +140,7 @@ function animarPersona(h,dt,v){
 // ---------------------------------------------------------------- Creación
 export function perros(){
  const v=new T.Vector3(),m4=new T.Matrix4(),qq=new T.Quaternion(),esc=new T.Vector3(),arriba=new T.Vector3(0,1,0)
- let malla=null,sombras=null,correas=null,cuadros,cuadrosB,pelaje,tiempo=0,ultimoBarrido=-1
+ let malla=null,sombras=null,correas=null,cuadros,cuadrosB,pelaje,tiempo=0,ultimoBarrido=-1,estreno=20
  const activos=[],escenas=ESCENAS.map(e=>({...e,activa:false,perros:[],h:null,cargandoPersona:false}))
  const duenos=new Map()  // peatón de vida.js → {perros}
  function montar(){
@@ -448,7 +448,9 @@ export function perros(){
   sombras.instanceMatrix.needsUpdate=true
   correas.geometry.setDrawRange(0,lp)
   correas.geometry.attributes.position.needsUpdate=correas.geometry.attributes.color.needsUpdate=true
-  malla.visible=n>0;sombras.visible=ns>0;correas.visible=lp>0
+  // Los primeros cuadros son para enlazar su material (prepararProgramas.js).
+  const ver=estreno?!--estreno:true
+  malla.visible=ver&&n>0;sombras.visible=ver&&ns>0;correas.visible=ver&&lp>0
  }
  function preparar(){
   if(cargando||modelo)return
