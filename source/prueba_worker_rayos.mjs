@@ -31,9 +31,10 @@ function alta(id,caras,base=0){
   datos.set([x,y,z,...(color??[j%3,.5*(j%3),.25*(j%3)]),0,0,tipo,0,0],11*v)
   indices[j++]=v
  }
- enviar({tipo:'alta',id,datos,indices})
- // El caché no depende de la vigencia de los datos de entrada.
- datos.fill(NaN);indices.fill(0)
+ // Como en rayos.js: llegan cedidos, y el índice los devuelve apenas los compacta.
+ const cedido=structuredClone({tipo:'alta',id,datos,indices},{transfer:[datos.buffer,indices.buffer]})
+ enviar(cedido)
+ assert.deepEqual([cedido.datos.length,cedido.indices.length],[0,0])
 }
 const pared=(x=2,w=1)=>[[x,0,0],[x,2,0],[x,2,w]]
 const baja=id=>enviar({tipo:'baja',id})

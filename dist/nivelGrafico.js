@@ -1,8 +1,8 @@
 // Hasta dónde llega cada cosa que cuesta dibujar, en un solo sitio. Todos leen R en vivo.
 // Son los valores que se escogieron jugando (M1 Max, 23-dic-2026). ?sliders=1 abre el panel de prueba.
+import {mobile as movil} from './telefono.js'
 const q=new URLSearchParams(globalThis.location?.search)
 export const conSliders=q.has('sliders')
-const movil=!!globalThis.matchMedia?.('(pointer:coarse)').matches
 // Android flojo: las tarjetas que se quedan sin gráficos o casi nunca logran entrar (partidas de dic-2026): Adreno 610 y sus hermanas
 // menores, PowerVR Rogue y SGX, las demás PowerVR con 4 GB, y las Mali-T y la G31. Llevan menos de todo lo que ocupa memoria de GPU.
 export const flojo=(tarjeta,memoria=8)=>/Adreno\D*(?:[34]\d\d|5[01]\d|61[0-2])\b|PowerVR (?:Rogue|SGX)|Mali-(?:T\d|G31\b)/i.test(tarjeta)||/PowerVR/i.test(tarjeta)&&memoria<=4
@@ -54,7 +54,9 @@ export const topeEspejos=conSliders?48:Math.max(6,PASOS[0].espejos)
 // Por debajo de 25 cuadros por segundo sostenidos se baja un paso; por encima de 45 un buen rato, se vuelve a subir.
 export const LENTO=40,HOLGADO=22
 const VENTANA=3000,CLAVE='bogota.paso'
-export function ritmo(aplicar,guardar=globalThis.localStorage){
+// Con el almacenamiento bloqueado, sólo nombrarlo ya es un error.
+const almacen=()=>{try{return globalThis.localStorage}catch{}}
+export function ritmo(aplicar,guardar=almacen()){
  let paso=0,libre=0,fijo=false,bajadas=0,cuadros=0,tiempo=0,malas=0,buenas=0,pedir=5,subio=false
  const limpiar=()=>{cuadros=tiempo=0}
  function poner(n){

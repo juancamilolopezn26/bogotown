@@ -4,6 +4,8 @@
 import {cortesTM,claveRuta,GENERALES} from './avisosTM.js'
 import {mueblesTM} from './pasosTM.js'
 const {abs,cos,hypot,max,min,random,sin}=Math
+// Rutas nuevas que esperan su grabación (source/transmilenio/grabar_avisos.py): dicen las paradas, no la ruta.
+export const SIN_GRABAR=new Set(['r-b75-portal-norte','r-h75-portal-usme'])
 const AVISO_PUERTA=2.7,CIERRE=1.25,ALCANCE=48
 
 // Qué se dice y cuándo. Cada turno devuelve una lista de pistas, o nada:
@@ -20,7 +22,8 @@ export function guionTM(azar=random){
   if(q.p>0){
    if(anunciada||!ruta||t-desde<1.1||q.p<6)return null
    anunciada=true
-   return [[claveRuta(ruta,destino)]]
+   const aviso=claveRuta(ruta,destino)
+   return SIN_GRABAR.has(aviso)?null:[[aviso]]
   }
   if(!A)return null
   const falta=A.d-q.d

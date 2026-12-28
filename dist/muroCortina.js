@@ -34,7 +34,7 @@ const cortinaEntorno=`
  vec3 env=vec3(0.);
  if(cortina)cieloC=smoothstep(.0,.10,espejo.y);
  if(cieloC<1.)env=reflejarCalle(vW,norm,espejo);
- if(cortina)env=mix(env,moderar(textureLod(cieloCalle,espejo,0.).rgb),cieloC);
+ if(cortina)env=mix(env,moderar(leerCielo(espejo,0.)),cieloC);
 `
 const cortinaSombra=`
  if(cortina){

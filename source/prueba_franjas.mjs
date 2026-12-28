@@ -62,4 +62,54 @@ function completa(reg,ancho,alto){
  // Si la cola se apaga, la que faltaba queda para subir entera.
  const t=lamina(2048,2048);let bien=null;f.subir(t,b=>{bien=b});const v=t.version;f.cerrar();assert.equal(bien,false);assert.ok(t.version>v);assert.equal(f.pendientes,0)
 }
+// Un arreglo de capas sube por tandas; si lo dibujan a la mitad, el resto sube de una vez. Nunca falta ni se repite una capa.
+for(const dibujado of [false,true]){
+ const props=new Map(),subidas=[],renderer={capabilities:{maxTextureSize:8192},getContext:()=>({isContextLost:()=>false}),properties:{get:t=>props.get(t)??props.set(t,{}).get(t)},
+  // Como WebGLTextures en Three r178.
+  initTexture(t){const p=this.properties.get(t);if(p.__version===t.version)return;subidas.push({capas:t.layerUpdates.size?[...t.layerUpdates]:Array.from({length:t.image.depth},(_,k)=>k),mips:t.generateMipmaps});t.clearLayerUpdates();p.__version=t.version;t.onUpdate?.(t)}}
+ const f=franjas(T,renderer),t=new T.DataArrayTexture(new Uint8Array(256*256*4*25),256,256,25);let sueltas=0
+ t.generateMipmaps=true;t.needsUpdate=true;t.onUpdate=()=>{sueltas++;t.onUpdate=null;t.image.data=null}
+ assert.ok(f.capas(t));assert.equal(f.capas(new T.DataArrayTexture(new Uint8Array(4),1,1,1)),false)
+ if(dibujado){recorrer(f,2);renderer.initTexture(t)}
+ recorrer(f);assert.equal(f.pendientes,0)
+ assert.deepEqual(subidas.flatMap(x=>x.capas),Array.from({length:25},(_,k)=>k));assert.ok(dibujado||subidas.every(x=>x.capas.length<=4))
+ assert.equal(sueltas,1,'La copia se suelta una vez, al final');assert.equal(subidas.at(-1).mips,true);assert.equal(t.generateMipmaps,true);assert.equal(t.layerUpdates.size,0)
+ assert.equal(props.get(t).__version,t.version,'Three no lo vuelve a subir')
+}
+// En la carga cabe entero en un turno: sube de una sola vez, sin repartirlo.
+{
+ const veces=[],props=new Map(),r={capabilities:{maxTextureSize:8192},getContext:()=>({isContextLost:()=>false}),properties:{get:t=>props.get(t)??props.set(t,{}).get(t)},
+  initTexture(t){veces.push(t.layerUpdates.size);this.properties.get(t).__version=t.version}}
+ const f=franjas(T,r),t=new T.DataArrayTexture(new Uint8Array(256*256*4*25),256,256,25);t.needsUpdate=true;f.capas(t)
+ const antes=performance.now;performance.now=()=>antes.call(performance)+1e6
+ try{f.avanzar()}finally{performance.now=antes}
+ assert.deepEqual(veces,[0]);assert.equal(f.pendientes,0)
+}
+// Con el Three del juego de verdad: todas las capas quedan en la misma textura, que se reserva una sola vez, y los mipmaps se calculan
+// una vez, con todas puestas. Si se pierden los gráficos a la mitad, el arreglo sigue entero y sube de nuevo completo.
+{
+ globalThis.WebGL2RenderingContext??=class{}
+ const {tarjeta}=await import('./tarjeta_simulada.mjs'),ARREGLO=35866,aviso=console.warn
+ for(const caso of ['seguido','dibujado','perdido']){
+  const g=tarjeta(),r=new T.WebGLRenderer({canvas:g.lienzo,context:g.gl}),reg=[];let enlazada=null
+  const espiar=(k,f)=>{const de=g.gl[k];g.gl[k]=(...a)=>{f(...a);return de(...a)}}
+  espiar('bindTexture',(t,x)=>{if(t===ARREGLO)enlazada=x})
+  espiar('texStorage3D',()=>reg.push({reserva:enlazada}))
+  espiar('texSubImage3D',(...a)=>reg.push({en:enlazada,desde:a[4],cuantas:a[7]}))
+  espiar('generateMipmap',t=>{if(t===ARREGLO)reg.push({mipmaps:enlazada})})
+  const f=franjas(T,r),datos=new Uint8Array(256*256*4*25),t=new T.DataArrayTexture(datos,256,256,25);let sueltas=0
+  t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.needsUpdate=true;t.onUpdate=()=>{sueltas++;t.onUpdate=null;t.image.data=null}
+  assert.ok(f.capas(t));recorrer(f,2);assert.ok(reg.some(x=>x.en)&&f.pendientes===1,'va por la mitad');assert.equal(sueltas,0)
+  if(caso==='dibujado')r.initTexture(t)
+  if(caso==='perdido'){
+   console.warn=()=>{};const log=console.log;console.log=()=>{};g.perder();recorrer(f,3);assert.equal(f.pendientes,0);assert.equal(t.image.data,datos,'no se suelta lo que falta por subir')
+   g.volver();console.log=log;console.warn=aviso;reg.length=0;r.initTexture(t)
+  }
+  recorrer(f);assert.equal(f.pendientes,0)
+  const una=reg.filter(x=>x.reserva);assert.equal(una.length,1,caso+': se reserva una sola vez')
+  assert.ok(reg.every(x=>(x.en??x.reserva??x.mipmaps)===una[0].reserva),caso+': todas las capas en la misma textura')
+  assert.deepEqual(reg.flatMap(x=>x.en?Array.from({length:x.cuantas},(_,k)=>x.desde+k):[]),Array.from({length:25},(_,k)=>k),caso)
+  assert.deepEqual([reg.filter(x=>x.mipmaps).length,!!reg.at(-1).mipmaps,sueltas,t.image.data],[1,true,1,null],caso)
+ }
+}
 console.log('Imágenes grandes por franjas: completas, con tope por turno, y con pérdida de gráficos')

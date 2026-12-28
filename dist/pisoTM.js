@@ -145,14 +145,20 @@ export function muroTM(x,z,r){
  return false
 }
 // Volumen visto desde la calle, para autos y peatones a ras. La boca de una
-// rampa a nivel queda libre para que se pueda entrar y salir.
-export function bloqueoTM(x,z,r=0){
+// rampa a nivel queda libre para que se pueda entrar y salir. `desnivel` es la
+// cota de quien pasa sobre el MDT: una estación montada en un puente ocupa la
+// losa y no la calle de abajo. Sin `altura` cuenta la planta, a cualquier cota.
+export function bloqueoTM(x,z,r=0,altura=null,desnivel=0){
  for(const e of cercaTM(x,z))for(const p of e.piezas){
   const [a,b,c,d]=p.caja
   if(x<a-r||x>c+r||z<b-r||z>d+r)continue
   let toca=contiene(p.puntos,x,z)
   if(!toca&&r>0)for(let i=0,j=p.puntos.length-1;i<p.puntos.length;j=i++)if(distancia(x,z,...p.puntos[j],...p.puntos[i])<r){toca=true;break}
   if(!toca)continue
+  if(altura){
+   const sobre=estacionesElevadas[e.id]?desnivel+altura(x,z)-sueloDe(e,altura)(x,z):desnivel
+   if(sobre<=-1.5||sobre>=.6)continue
+  }
   if(e.abierta&&p.rampa&&r<.6){
    const [X,Z,g,w]=p.entrada,u=x-X,v=z-Z,fuera=u*sin(g)-v*cos(g)
    if(fuera>-1.4&&abs(u*cos(g)+v*sin(g))<w*.5-min(r,.2))continue

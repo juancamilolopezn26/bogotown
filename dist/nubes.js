@@ -318,8 +318,17 @@ export function prepararNubes(T,textura,ruido,solar,ligero=false,renderer=null,s
   const rt=m.rt,previo=renderer.getRenderTarget(),cara=renderer.getActiveCubeFace(),nivel=renderer.getActiveMipmapLevel(),limpiar=renderer.autoClear
   renderer.autoClear=false
   try{
-   if(desde===0&&hasta===total){rt.scissorTest=false;pintor.dibujar(rt,0,pintor.mapa)}
-   else for(let i=desde;i<hasta;i++){
+   if(desde===0&&hasta===total){
+    // Un mapa entero le cuesta 1 s a un Adreno 610, y su controlador reinicia la tarjeta si un solo envío pasa de 2 s:
+    // los dos de rehacer() la dejaban sin gráficos al cargar. En franjas, cada una en su envío, salen los mismos píxeles.
+    const franjas=16,gl=renderer.getContext()
+    rt.scissorTest=true
+    for(let i=0;i<franjas;i++){
+     rt.scissor.set(0,i*lado/franjas,lado,lado/franjas)
+     pintor.dibujar(rt,0,pintor.mapa)
+     gl.flush()
+    }
+   }else for(let i=desde;i<hasta;i++){
     rt.scissorTest=true
     rt.scissor.set(i%columnas*lado/columnas,Math.floor(i/columnas)*lado/filas,lado/columnas,lado/filas)
     pintor.dibujar(rt,0,pintor.mapa)

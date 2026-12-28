@@ -15,8 +15,9 @@ import {circular} from "./rodantes.js"
 import {ambulancias} from './ambulancias.js'
 import {anticipoTransito,transito,limpiarTransito,zonaExterior,rutaLigera,muestraLigera} from './transito.js'
 import {repartirSubidas} from './subidas.js'
-import {telefono} from './telefono.js'
+import {telefono,tactil} from './telefono.js'
 import {insistir} from './turnos.js'
+import {seguirDedo} from './dedo.js'
 import {prepararProgramas,anticiparInicio,anticiparVariantes,puertaProgramas,filaGPU} from './prepararProgramas.js'
 import {reflejar} from './metal.js'
 import {interiorMapa,enMapa} from './cobertura.js'
@@ -34,10 +35,10 @@ import {cine,lentePara,acercarLente,toma,rezago,brazo} from './lente.js'
 import {actualizarTramos,materialTela} from './tramos.js'
 import {anticiparExcavacion} from './desniveles.js'
 import {primero,entradaCilindro,libre as tramoLibre} from './impactos.js'
-import {vida,bajarConductor,tocarPeaton,alarmaPeatones} from './vida.js'
-import {perros} from './perros.js'
+import {vida,muestraPersona,bajarConductor,tocarPeaton,alarmaPeatones} from './vida.js'
+import {perros,anticipoPerro} from './perros.js'
 import {deportistas} from './deportistas.js'
-import {desgaste} from './desgaste.js'
+import {desgaste,humoCompartido} from './desgaste.js'
 import {plano94} from './ramales94.js'
 import {mapa} from './mapa.js'
 import {ejesMini,nombresMini} from './cartografia.js'
@@ -53,8 +54,10 @@ import {modeloPersona,realistas} from './modelosPersonas.js'
 import {PERSONA} from './protagonista.js'
 import {prepararAutos,enlazarSubidas,apurarAutos} from './autosReales.js'
 import {crearMovilidad} from './movilidad.js'
+import {tocarPiloto} from './rodantes.js'
 import {senales} from './semaforos.js'
 import {createRides,updateRides,pilotos,pintarPilotos,pose as posePiloto} from './rides.js'
+import {crearRestos} from './restosChoque.js'
 import {actor as p,vehiculoAccion,ocupado,step,reset,blocked,enter} from './control.js'
 import {misiones} from './misiones.js'
 import {trabajos} from './trabajos.js'
@@ -86,7 +89,7 @@ const modoVuelo=!vista&&!probar&&!paseo&&['1','medir','aire'].includes(opciones.
 const vuelo=modoVuelo?await import('./avioneta.js'):null
 // Sin ese parámetro la avioneta espera en la misma pista y se carga al acercarse.
 // Todavía no tiene mandos táctiles: en el celular no se ofrece.
-const PISTA=[-8898.3,-12468.9],conAvioneta=!mobile&&!vista&&!probar&&!paseo&&opciones.get('avioneta')!=='0'
+const PISTA=[-8898.3,-12468.9],conAvioneta=!tactil&&!vista&&!probar&&!paseo&&opciones.get('avioneta')!=='0'
 // El segundo sitio: rodaje de los hangares de aviación general de El Dorado, junto a su portón abierto.
 const HANGAR=[-8128,2597,-1.405]
 const sinVida=(modoVuelo==='medir'||modoVuelo==='aire')&&opciones.get('vida')==='no'
@@ -340,6 +343,11 @@ if(realistas.length)modeloInicial?.then(modelo=>{
   const o=piel.clone(false)
   o.material=tela
   grupo.add(o)
+  if(scene.userData.anticiparPrograma){
+   const peaton=piel.clone(false),reflejado=piel.clone(false)
+   peaton.material=reflejado.material=muestraPersona(tela)
+   grupo.add(peaton);scene.userData.anticiparEnEspejo?.(reflejado)
+  }
  }
  if(precompilar?.paralelo||deUnoEnUno)precompilar?.(grupo)
  else pielInicial=grupo
@@ -355,8 +363,10 @@ const piso=infraestructura(T,scene,p,soloVista,mats)
 const remota=opciones.get('lugar')
 const inicialInferior=remota==='paso94'||remota==='glorieta'
 // Lo que hay que tener listo para entrar, en metros. Lo de más allá se pide al quitar la pantalla de carga.
-const cercaInicial=telefono?265:530
-ciudad.alcanceInicial=cercaInicial
+// Primero las cuadras de al lado, sin que las otras les quiten red. Con mala conexión se entra con ésas y lo demás llega jugando,
+// detrás de la silueta lejana, como en el celular.
+const cercaInicial=telefono?265:530,cercaMinima=265,PACIENCIA=9000
+ciudad.alcanceInicial=cercaMinima
 // Programas que hacen falta al entrar o al rato de jugar. En celular se piden desde aquí, de a uno, mientras se arman las
 // cuadras: sin enlace en paralelo, pedidos todos al final eran varios segundos de carga sin nada más que hacer.
 async function pedirVariantes(goteo=false){
@@ -374,6 +384,12 @@ const sinVariantes=e=>console.warn('No se pudo adelantar el enlace de materiales
 let variantes=null
 if(deUnoEnUno&&precompilar&&!soloVista){
  pedirVariantes(true).then(v=>{variantes=v},sinVariantes)
+ // Lo que se estrenaba jugando (prepararProgramas.js): entra a la misma fila.
+ const anticipar=scene.userData.anticiparPrograma
+ if(anticipar){
+  anticipoPerro().forEach(anticipar)
+  import('./casasPopulares.js').then(m=>m.anticipoCasas(T,mats)).then(l=>l.forEach(anticipar)).catch(e=>console.warn('No se pudieron adelantar las casas.',e))
+ }
  ciudad.alCeder=()=>variantes?.paso()
 }
 const preparandoCiudad=Promise.all([ciudad.centrar(p.x,p.z),piso.preparar(p.x,p.z)])
@@ -383,6 +399,7 @@ fachadas.actualizar({x:p.x,z:p.z,dx:Math.sin(p.a),dz:-Math.cos(p.a)})
 // se juntaban unos 300 MB justo antes de entrar.
 const subir=telefono&&setInterval(()=>precompilar?.adelantar(),12)
 try{await preparandoCiudad}finally{if(subir)clearInterval(subir)}
+if(performance.now()<PACIENCIA)ciudad.alcanceInicial=cercaInicial
 piso.instalar(inicialInferior,inicio?.[4])
 function ofrecerAuto(){
  if(piso.offset>.28)return
@@ -458,6 +475,9 @@ function audio(){
   catch{say(tr('Sonido no disponible en este navegador'));return}
  }
  sound=!sound
+ // En iPhone, el modo silencio calla Web Audio aunque el volumen esté arriba.
+ // Con «playback» suena como un video; al silenciar el juego se devuelve.
+ try{if(navigator.audioSession)navigator.audioSession.type=sound?'playback':'auto'}catch{}
  if(sound)void ruidos.cargar()
  sincronizarAudio()
  try{localStorage.setItem('bogotown.sonido',sound?'on':'off')}catch{}
@@ -469,7 +489,7 @@ $('#sound').onclick=audio
 // El constructor del contexto bloquea unos 100 ms en Mac. Crearlo suspendido
 // durante la carga saca ese tirón del primer gesto, que solo lo reanuda.
 // En pantallas táctiles se sigue creando dentro del gesto.
-if(!mobile)try{ac=new (window.AudioContext||window.webkitAudioContext)();ac.suspend().catch(()=>{})}catch{ac=undefined}
+if(!tactil)try{ac=new (window.AudioContext||window.webkitAudioContext)();ac.suspend().catch(()=>{})}catch{ac=undefined}
 // El primer gesto habilita Web Audio. En pantallas táctiles el navegador
 // puede exigir que se suelte el dedo antes de permitir la reproducción.
 let primerGesto=true
@@ -487,11 +507,25 @@ function stop(){jugador?.detener();joy.soltar();keys={};fwd=right=0;stick=null;r
 let viajando=false
 const tercera=opciones.get('camara')==='3'||opciones.get('camara')!=='1'&&
  (!inicio||zonaInicial||enCasa||paradasUrbanas.some(([clave])=>clave===remota)||paradasNorte.some(([clave])=>clave===remota)||remota==='bonnaventto'||['superficie94','salida94','puente94','panorama','quebrada','virrey','deprimido94','viaducto','pasarela','transmilenio','glorieta','paso94','diagonal92','estacion100'].includes(remota))
-const desgasteAutos=desgaste(T,scene)
+const desgasteAutos=desgaste(T,scene,patrullas)
+const restos=crearRestos(T,scene,humoCompartido)
+restos.estrenar(true);addEventListener('juego-listo',()=>restos.estrenar(false),{once:true})
 // Mantener un solo blanco por acción, incluidos los jugadores de la sala.
 function contacto(x,y,z,tx,ty,tz,r=0){
  const auto=desgasteAutos.tocarAuto(x,y,z,tx,ty,tz,r,p.seat)
- const persona=tocarPeaton(x,y,z,tx,ty,tz,r)
+ if(auto){
+  const {auto:c,golpe}=auto
+  auto.golpe=d=>{
+   // Con el carro andando el conductor acelera; averiado, se baja y corre.
+   const conducido=c.salud!==0&&traffic.includes(c)&&ocupado(c)
+   golpe(d)
+   if(!conducido)return
+   if(c.salud>0)c.huye=p.movilidad.reloj+6
+   else{c.tomado=true;bajarConductor(c.x,c.z,c.a,c.nivel||0)}
+  }
+ }
+ // Peatones y pilotos de moto o bicicleta reaccionan igual.
+ const persona=primero(tocarPeaton(x,y,z,tx,ty,tz,r),tocarPiloto(p.movilidad,x,y,z,tx,ty,tz,r,blocked))
  const rival=primero(red.tocar(x,y,z,tx,ty,tz,r),malos.tocar(x,y,z,tx,ty,tz,r))
  let elegido=primero(rival,primero(auto,persona))
  const centro=scene.userData.oficiosCentro
@@ -518,7 +552,7 @@ function despejado(e){
  const y=objetivoY(),h=e.suelo??altura(e.x,e.z)+.315
  // Desde el jugador en ambos sentidos para que coincidan las muestras.
  return tramoLibre(altura,piso,p.x,y,p.z,e.x,h+1.42,e.z,.09,null,e.seguimiento?e:null)&&
-  !desgasteAutos.tocarAuto(p.x,y,p.z,e.x,h+1.42,e.z,.09,p.seat)
+  !desgasteAutos.tocarAuto(p.x,y,p.z,e.x,h+1.42,e.z,.09,p.seat,desgasteAutos.propios)
 }
 // A distancia de arresto se comprueba que se pueda caminar hasta el agente.
 // Incluye los coches, el borde de puentes y los desniveles de los accesos.
@@ -574,7 +608,7 @@ const ciclo=crearCiclovia({T,scene,camera,altura,telefono,circuitos:circuitosCer
  avisar()
 }})
 ciclo.preparar()
-const ruidos=sonidos({mobile,piso,distanciaCalle:(x,z)=>calleCercana(x,z)[0],contexto:()=>puedeSonar()?ac:null,oyente:()=>({x:p.x,z:p.z,a:p.a+(p.aim||0)})})
+const ruidos=sonidos({mobile:tactil,piso,distanciaCalle:(x,z)=>calleCercana(x,z)[0],contexto:()=>puedeSonar()?ac:null,oyente:()=>({x:p.x,z:p.z,a:p.a+(p.aim||0)})})
 // Nada suena antes del primer toque: se baja al entrar, no mientras se espera.
 let silenciado=probar
 try{silenciado||=localStorage.getItem('bogotown.sonido')==='off'}catch{}
@@ -582,6 +616,7 @@ const jugadorSalud=salud({hud:$('#hud'),say,p,alMorir:()=>{mision.fallar(tr('Mis
 const malos=enemigos({T,scene,p,altura,salud:jugadorSalud,despejado,objetivoY,
  alDisparar:(x,z,id)=>{ruidos.disparo(id,{x,z});alarma(x,z)},
  alGolpear:(e,muerto,primera)=>{if(e.policia)ley.crimen(muerto?'bajaPolicia':primera?'policia':'herida')}})
+p.movilidad.armados=malos.lista
 const ley=policia({T,scene,p,altura,say,hud:$('#hud'),salud:jugadorSalud,enemigos:malos,ruidos,
  despejado,accesible,alCapturar:()=>{mision.fallar(tr('Te capturaron'));camello.fallar();volver()},armado:()=>jugador.estado.arma>0})
 const mision=misiones({T,scene,p,altura,say,hud:$('#hud'),gente,alCompletar:id=>uso.encargo(id)})
@@ -614,7 +649,7 @@ const vestuario=ropa({hud:$('#hud'),say,gente,liberar:()=>raton?.soltar(),vestir
 const hogar=casas({parqueo,hud:$('#hud'),say,gente,liberar:()=>raton?.soltar(),p,auto:()=>ultimoAuto,curar:n=>jugadorSalud.curar(n),alPagar:()=>ruidos.compra(),mundo})
 // El interior que se recorre: el almacén de ropa o, si no, la casa. enLocal: con un panel abierto o entrando.
 const local=()=>vestuario.adentro?vestuario:hogar,enLocal=()=>hogar.ocupado||vestuario.ocupado
-async function viajar(x,z,a,pitch,nombre,reinicio=false,tablero=0){
+async function viajar(x,z,a,pitch,nombre,reinicio=false,tablero=0,porMapa=false){
  if(viajando)return
  hogar.cancelar();vestuario.cancelar()
  soltarVista();viajando=true;stop();sincronizarAudio()
@@ -650,6 +685,8 @@ async function viajar(x,z,a,pitch,nombre,reinicio=false,tablero=0){
  piso.instalar(false,tablero);jugador.reiniciar()
  ofrecerAuto()
  hood=false;uiTime=-1e4;updateUI();say(tr(nombre))
+ // Llegar por el mapa no cuenta: se cumplían los encargos sin hacer el recorrido.
+ if(porMapa)mision.fallar(tr('Viajaste por el mapa y el encargo se canceló'))
  }catch(e){
   console.warn(e);say(tr('No se pudo llegar. Prueba otra calle.'))
   await ciudad.centrar(p.x,p.z).catch(console.warn)
@@ -679,7 +716,7 @@ const prediosChico=[null,data[0]]
 const navegacion=mapa(p,estado=>{
  paused=estado;stop()
  sincronizarAudio()
-},(x,z,...mas)=>{uso.viaje(x,z);return viajar(x,z,...mas)},paradasCiudad,()=>enEncargo()?[...(mision.activa?mision.puntos():[]),...camello.puntos(),...red.puntos()]:[...mision.puntos(),...tienda.puntos(),...mecanica.puntos(),...vestuario.puntos(),...hogar.puntos(),...camello.puntos(),...red.puntos()],()=>[prediosChico,...ciudad.vecinas(p.x,p.z,600)])
+},(x,z,a,pitch,nombre,reinicio,tablero)=>{uso.viaje(x,z);return viajar(x,z,a,pitch,nombre,reinicio,tablero,true)},paradasCiudad,()=>enEncargo()?[...(mision.activa?mision.puntos():[]),...camello.puntos(),...red.puntos()]:[...mision.puntos(),...tienda.puntos(),...mecanica.puntos(),...vestuario.puntos(),...hogar.puntos(),...camello.puntos(),...red.puntos()],()=>[prediosChico,...ciudad.vecinas(p.x,p.z,600)],enEncargo)
 // De desarrollo: sólo con ?pruebas=1 salen en el menú y responden las teclas I, L y T.
 const pruebas=opciones.get('pruebas')==='1'
 const herramienta=()=>{const b=document.createElement('button');b.className='wide';if(pruebas)$('#graficos').append(b);return b}
@@ -952,7 +989,7 @@ function sirenasDelTrafico(){
 }
 function callarSirena(){sirena?.parar();sirena=null}
 function apagarSirena(){callarSirena();if(autoSirena)autoSirena.sirena=false;autoSirena=null;tonoSirena=-1}
-if(mobile)$('#tools').append(botonPito)
+if(tactil)$('#tools').append(botonPito)
 function updateUI(){
  let on=!!p.seat
  botonPito.hidden=!on||!!p.seat.avion
@@ -979,7 +1016,7 @@ addEventListener('keydown',e=>{
  if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
  keys[e.code]=true
  if(e.repeat)return
- if((!mobile||matchMedia('(any-pointer:fine)').matches)&&/^(Key[WASD]|Arrow(Left|Right|Up|Down))$/.test(e.code))raton.tomar()
+ if((!tactil||matchMedia('(any-pointer:fine)').matches)&&/^(Key[WASD]|Arrow(Left|Right|Up|Down))$/.test(e.code))raton.tomar()
  if(!p.seat)jugador.tecla(e.code)
  if(e.code==='KeyE'||e.code==='KeyF')use()
  if(e.code==='KeyC')switchCam()
@@ -1021,25 +1058,32 @@ function stickMove(e){
  $('#stick').style.transform='translate('+right*r.width*.29+'px,'+(-fwd*r.width*.29)+'px)'
 }
 addEventListener('resize',()=>{zonaPad=null})
-pad.onpointerdown=e=>{zonaPad=null;stick=e.pointerId;pad.setPointerCapture(stick);stickMove(e)}
+pad.onpointerdown=e=>{zonaPad=null;stick=e.pointerId;seguirDedo(pad,stick,pad.onlostpointercapture);stickMove(e)}
 pad.onpointermove=stickMove
-pad.onlostpointercapture=()=>{right=fwd=0;stick=null;$('#stick').style.transform='none'}
+// Si otro dedo ya tomó la palanca, soltar el primero no la frena.
+pad.onlostpointercapture=e=>{if(e.pointerId!==stick)return;right=fwd=0;stick=null;$('#stick').style.transform='none'}
 for(let [id,code] of [['go','KeyW'],['back','KeyS']]){
- let b=$('#'+id);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[code]=true;b.classList.add('held')}
+ let b=$('#'+id);b.onpointerdown=e=>{seguirDedo(b,e.pointerId,b.onlostpointercapture);keys[code]=true;b.classList.add('held')}
  b.onlostpointercapture=()=>{keys[code]=false;b.classList.remove('held')}
 }
 addEventListener('contextmenu',e=>e.preventDefault())
 const map=$('#map').getContext('2d')
-let base=document.createElement('canvas');base.width=1400;base.height=1640
-let ctx=base.getContext('2d')
-ctx.translate(700,1270);ctx.scale(4,4);ctx.clearRect(-175,-320,350,420)
-for(let [id,lo,hi,ring] of data[0]){
- ctx.beginPath();for(let [x,z] of ring)ctx.lineTo(x,z)
- ctx.fillStyle=lo?'#3d505b':'#354954';ctx.fill();ctx.strokeStyle='#192b33';ctx.lineWidth=.65;ctx.stroke()
-}
-for(let [street,path] of roads){
- ctx.lineWidth=street.includes('15')?10:6.7;ctx.strokeStyle='#8098a3';ctx.lineCap='round'
- ctx.beginPath();for(let [x,z] of path)ctx.lineTo(x,z);ctx.stroke()
+// El plano del núcleo pesa 8,8 MiB y sólo se ve en Chicó: se pinta al llegar. En celular se suelta al alejarse.
+let base=null
+function planoNucleo(){
+ if(base)return base
+ base=document.createElement('canvas');base.width=1400;base.height=1640
+ const ctx=base.getContext('2d')
+ ctx.translate(700,1270);ctx.scale(4,4);ctx.clearRect(-175,-320,350,420)
+ for(let [id,lo,hi,ring] of data[0]){
+  ctx.beginPath();for(let [x,z] of ring)ctx.lineTo(x,z)
+  ctx.fillStyle=lo?'#3d505b':'#354954';ctx.fill();ctx.strokeStyle='#192b33';ctx.lineWidth=.65;ctx.stroke()
+ }
+ for(let [street,path] of roads){
+  ctx.lineWidth=street.includes('15')?10:6.7;ctx.strokeStyle='#8098a3';ctx.lineCap='round'
+  ctx.beginPath();for(let [x,z] of path)ctx.lineTo(x,z);ctx.stroke()
+ }
+ return base
 }
 // El fondo es cartografía fija. Mantener un margen de 80 píxeles alrededor
 // del recorte y conservar coches y textos en la capa móvil.
@@ -1055,7 +1099,9 @@ $('#mini').addEventListener('wheel',e=>{
 const norteMini=$('#norteMini'),atajoMini=$('#mini span')
 let rumboMini,tramosMini=[],etiquetasMini=[],ultimaMarca
 function orientarMini(a){
- if(a===rumboMini)return
+ // El rumbo se acerca al nuevo sin llegar nunca, y cada milésima de grado obligaba al navegador a volver a componer y pintar la
+ // interfaz en ese cuadro. Media milésima de radián mueve el borde del minimapa menos de una décima de píxel: no se ve.
+ if(abs(a-rumboMini)<5e-4)return
  rumboMini=a
  // El canvas incluye las marcas de misiones, tiendas y jugadores en coordenadas
  // del mundo. Girarlo de una pieza conserva la caché y deja fija la flecha.
@@ -1092,7 +1138,8 @@ function mini(){
  map.drawImage(plano,80+xp-mapX,80+zp-mapZ,440,440,0,0,440,440)
  map.save();map.translate(220,220)
  map.scale(scale,scale);map.translate(-p.x,-p.z)
- if(abs(p.x)<255&&abs(p.z+115)<259)map.drawImage(base,-175,-317.5,350,410)
+ if(abs(p.x)<255&&abs(p.z+115)<259)map.drawImage(planoNucleo(),-175,-317.5,350,410)
+ else if(telefono&&base&&hypot(p.x,p.z+115)>900){base.width=0;base=null}
  if(abs(p.x+418)<235&&abs(p.z+280)<204){
   map.save()
   map.lineCap=map.lineJoin='round'
@@ -1244,15 +1291,20 @@ function tick(now){
   }
   if(p.impacto>2.3&&now-ultimoChoque>320){
    ultimoChoque=now;ruidos.choque(p.impacto,p.golpeUrbano)
+   // Chispas contra un carro, polvo contra un muro: se ve dónde fue.
+   const g=p.puntoGolpe
+   if(g)restos.soltar(g,altura(g.x,g.z)+(p.seat?.nivel||0)+.55,p.impacto)
    jugadorSalud.choque(p.impacto);mision.choque(p.impacto);camello.choque(p.impacto)
   }
   if(p.golpeUrbano){
    const golpe=p.golpeUrbano
-   if(golpe.caida&&!golpe.parqueada&&golpe.fuerza>=7&&!red.activo)ley.crimen('peaton')
+   // El de un policía lo cobra su propio golpe.
+   if(golpe.caida&&!golpe.parqueada&&!golpe.armado&&golpe.fuerza>=7&&!red.activo)ley.crimen('peaton')
    if(golpe.caida)p.movilidad.susto={x:golpe.x,z:golpe.z,hasta:p.movilidad.reloj+1.32}
    p.golpeUrbano=null
   }
-  p.impacto=0
+  p.impacto=0;p.puntoGolpe=null
+  restos.mover(dt,p)
   p.nivel=piso.offset
   // Si ya se construyeron puentes o estaciones en este cuadro, ceder
   // parte del tiempo de la cuadra. Mantener un mínimo para que avance.
@@ -1436,7 +1488,7 @@ async function prepararInicio(){
   calentar?.(3)
   if(personaje&&personas&&autos&&!gente.lista.some(q=>q.cargando&&!q.cuerpo)){
    barra.style.setProperty('--avance',.95)
-   if(ciudad.listo(cercaInicial)&&fachadas.listo()&&!mats.iluminacion?.pendientes?.()&&!precompilar?.pendientes())break
+   if(ciudad.listo(ahora<PACIENCIA?cercaInicial:cercaMinima)&&fachadas.listo()&&!mats.iluminacion?.pendientes?.()&&!precompilar?.pendientes())break
   }
   // Los assets opcionales conservan su reintento normal si falla la red.
   // Si hay una cuadra a medio armar, seguir en cuanto el navegador atienda lo demás. Si sólo falta la red, esperar.
@@ -1446,7 +1498,7 @@ async function prepararInicio(){
  canal.port1.close()
  exigirGraficos()
  ciudad.alcanceInicial=Infinity
- ciudad.soloBajar=ciudad.listo(cercaInicial)
+ ciudad.soloBajar=ciudad.listo(cercaMinima)
  // Los perros no hacen falta para entrar.
  jauria.preparar()
  if(!precompilar?.paralelo&&!soloVista){
@@ -1456,6 +1508,9 @@ async function prepararInicio(){
   if(hypot(p.x,p.z+115)<760)cercanos.push(...conjunto)
   else for(const o of conjunto)if(o.material===mats.old)cercanos.push(o)
   if(pielInicial)cercanos.push(pielInicial)
+  // La mancha bajo el protagonista, que no siempre sale en el primer cuadro.
+  const contacto=scene.getObjectByName('Contacto')
+  if(contacto)cercanos.push(contacto)
   try{
    anticiparInicio(T,scene,camera,renderer,cercanos)
    // Este mapa de 1024 ya está descargado. Preparar sólo su primera subida,
@@ -1499,10 +1554,12 @@ function comprobarInicio(){
  gl.flush()
  const limite=performance.now()+3500
  function presentar(){
-  if(valla&&gl.clientWaitSync(valla,0,0)===gl.TIMEOUT_EXPIRED&&performance.now()<limite){
+  const espera=valla?gl.clientWaitSync(valla,0,0):0
+  if(valla&&espera===gl.TIMEOUT_EXPIRED&&performance.now()<limite){
    requestAnimationFrame(presentar);return
   }
   if(valla)gl.deleteSync(valla)
+  try{precompilar?.consultar(espera===gl.ALREADY_SIGNALED||espera===gl.CONDITION_SATISFIED)}catch(e){console.warn('No se pudieron consultar los programas.',e)}
   $('#track').style.setProperty('--avance',1)
   apurarAutos(false);ciudad.soloBajar=false
   dispatchEvent(new Event('juego-listo'))
@@ -1523,7 +1580,7 @@ function comprobarInicio(){
  return true
 }
 if(paseo)say(tr('Carrera 16 · Toca para tomar el control'))
-else if(mobile&&!probar)say(tr('Mueve el círculo para caminar. Desliza para mirar.'))
+else if(tactil&&!probar)say(tr('Mueve el círculo para caminar. Desliza para mirar.'))
 function photo(){clean=!clean;$('#hud').style.display=clean?'none':'block';$('#shade').hidden=clean}
 $('#photo').onclick=photo
 view.addEventListener('click',()=>{if(clean)photo()})

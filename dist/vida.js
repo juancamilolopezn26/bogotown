@@ -1,9 +1,10 @@
 import {museoTM,interior127,andenVerde} from './sedes.js'
 import {prepararCupe} from './coupe.js'
+import {inflar} from './inflar.js'
 import {altura} from './relieve.js'
 import {invasionTM} from './carrilTM.js'
 import {bloqueoTM} from './pisoTM.js'
-import {hueco94} from './hundido.js'
+import {hueco94,islote94} from './hundido.js'
 import {excavado} from './desniveles.js'
 import {rutaPeatonal} from './carriles.js'
 import {bloqueo,carrilParalelo} from './espacio.js'
@@ -17,7 +18,7 @@ export async function bytes(file,signal){
  if(!r.ok)throw Error(file+' '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
- return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+ return inflar(buf)
 }
 let iniciado=false,cargaCoche=0
 function coche(p){
@@ -1219,6 +1220,11 @@ function entradaLejana(m,q,realista){
   `)
  }
 }
+// El material de un peatón realista, para enlazar su programa antes de que aparezca el primero.
+export function muestraPersona(material){
+ const m=material.clone();entradaLejana(m,{},true)
+ return m
+}
 function crear(q){
  const modelo=plantillas.get(plantillaDe(q)),{gltf,clone}=modelo
  const g=clone(gltf.scene),mix=new T.AnimationMixer(g),clip=modelo.ciclos[q.len?'Walk':'Idle']
@@ -1339,7 +1345,7 @@ function entradaRadio(x,y,z,u,v,w,r){
 // comparar el primer contacto con otros objetos del mismo segmento.
 export function tocarPeaton(x,y,z,tx,ty,tz,radio=0){
  const u=tx-x,v=ty-y,w=tz-z
- let t=Infinity,peaton
+ let t=Infinity,peaton,cabezazo=false
  for(const q of visibles){
   if(!q.g?.visible||q.cobertura.value<.25||q.reaccion?.caida)continue
   const p=q.g.position,s=q.g.scale.y,r=.28*s+radio
@@ -1348,13 +1354,13 @@ export function tocarPeaton(x,y,z,tx,ty,tz,radio=0){
   const lado=entradaRadio(X,0,Z,u,0,w,r),alto=Y+v*lado
   let h=min(entradaRadio(X,Y-pie,Z,u,v,w,r),entradaRadio(X,Y-cabeza,Z,u,v,w,r))
   if(alto>=pie&&alto<=cabeza)h=min(h,lado)
-  if(h<=1&&h<t){t=h;peaton=q}
+  if(h<=1&&h<t){t=h;peaton=q;cabezazo=Y+v*h>cabeza-.03*s}
  }
  if(!peaton)return null
  const g=peaton.g,L=hypot(u,w)
  const dx=L>1e-5?u/L:-sin(g.rotation.y),dz=L>1e-5?w/L:-cos(g.rotation.y)
  let usado=false
- return {t,golpe(danio){
+ return {t,cabeza:cabezazo,golpe(danio){
   if(usado||peaton.g!==g||!g.visible||peaton.reaccion?.caida||!(danio>0))return
   usado=true
   const primera=(peaton.salud??100)===100
@@ -1447,7 +1453,7 @@ function pasoOcupado(x,z,u,v){
  if(x>1408&&x<1664&&z>6669&&z<7181&&museoTM?.nivelMuseo(x,z)!=null)return true
  // Los caminantes de superficie no cambian de nivel. Desviarlos desde
  // donde empieza el recorte de la rampa (7 cm), antes de que floten.
- return hueco94(x,z)||excavado(x,z,.38,.07)||invasionTM(x,z,.38)||bloqueoTM(x,z,.35)||carrilParalelo(x,z,u,v)||enCorredor(x,z)
+ return hueco94(x,z)||islote94(x,z)||excavado(x,z,.38,.07)||invasionTM(x,z,.38)||bloqueoTM(x,z,.35,altura)||carrilParalelo(x,z,u,v)||enCorredor(x,z)
 }
 function resolverTramo({x,z,u,v,a,b,ancho,pareja,semilla,inicio,pisos}){
  const {A,B,start,fin,ancho:linea}=rutaPeatonal(x,z,u,v,a,b,ancho,bloqueo,pasoOcupado)
@@ -1601,6 +1607,7 @@ export function vida(p,dt,now,vecinas,inicial=false){
   }
   const d=Math.sqrt(d2)
   if(!plantillas.has(plantillaDe(q))){
+   q.tarde=q.guion||q.cruce!=null||q.pasajera
    if(q.modelo===pendiente)continue
    const prioridad=d+(q.reflejo?rad:0)-(q.conductor?rad:0)+(lejos?rad:0)
    if(prioridad<dist){solicitud=plantillaDe(q);dist=prioridad}continue
@@ -1640,12 +1647,17 @@ export function vida(p,dt,now,vecinas,inicial=false){
   q.g.userData.soloReflejo=q.reflejo
   q.g.visible=!q.reflejo
   if(q.reflejo)cupoTrasero--;else cupoFrontal--
-  q.entrada=nuevaVista||(!sigue&&q.d<proteger)?1:min(1,(sigue?q.entrada:0)+dt*(1.65+extraVista*.023))
+  // Quien cruza o espera el taxi se dibuja aunque lo estén mirando. Si su modelo llegó tarde, asomarlo de a poco.
+  q.entrada=nuevaVista||(!sigue&&q.d<proteger&&!q.tarde)?1:min(1,(sigue?q.entrada:0)+dt*(1.65+extraVista*.023))
+  q.tarde=false
   // Quien entra a un edificio se desvanece en la puerta.
   if(q.sale)q.entrada=max(0,q.entrada-dt*2.8)
   q.cobertura.value=paso(min(q.entrada,(q.alcance-q.d)/8))
   animar(q,dt,now,q.px,q.pz,q.d)
  }
+ // Para entrar bastan los modelos de quienes están cerca, que después ya no podrían aparecer a la vista. Los de más allá llegan
+ // jugando, de a uno, y su gente se asoma desde lejos como siempre.
+ if(inicial&&dist>proteger)solicitud=null
  if(solicitud!==null&&now>Math.max(inicial||dist<0?reloj:reloj+750,prox)){
   if(pendiente===null)cargar(solicitud)
   else anticiparPersona(solicitud)

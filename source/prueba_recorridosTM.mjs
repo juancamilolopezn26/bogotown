@@ -57,6 +57,14 @@ for(const e of estacionesTM){
  for(const p of e.piezas)if(p.tipo===0&&p.bordes.some(b=>b[0]===2)&&!vagones.has(e.id+'/'+p.i))sinUso.push(e.id+'/'+p.i)
 }
 
+// La H75 y la B75 salen en los tableros de Héroes: tienen que llegar.
+for(const [ruta,destino] of [['H75','Portal Usme'],['B75','Portal Norte']]){
+ const r=red.find(r=>r.ruta===ruta)
+ assert.ok(r&&r.destino===destino,'falta la '+ruta)
+ assert.equal(r.paradas.filter(p=>p.id===2304).length,1,ruta+' no para en Héroes')
+ assert.equal(red[red[r.sigue].sigue],r,ruta+' no cierra el ciclo')
+}
+
 // 3. El costado queda a 5–35 cm del andén y el centro frente a su vagón.
 let luces=[],paradas=0
 for(const r of red)for(const p of r.paradas){

@@ -132,6 +132,15 @@ test('el aviso invierte la marcha en el andén, respeta obstáculos y caduca',()
 
 const fisica=(await readFile(new URL('choques.js',dist),'utf8')).replace(/^import .*$/gm,'').replace(/^export /gm,'')
 const conducir=new Function('cars','traffic','bloqueo','chocaPilar','cierre',fisica+';return conducir')([],[],()=>0,()=>false,cierre)
+test('quien apenas se asoma no se puede atropellar',()=>{
+ for(const [visible,golpe] of [[.008,false],[1,true]]){
+  const c={x:0,z:0,a:0,nivel:0},{adulto,p,avanzar}=escenario(),q=adulto(0,-2.56)
+  p.seat=c;p.v=12;p.movilidad={ligeros:[]}
+  avanzar();q.cobertura.value=visible
+  for(let i=0;i<6&&!q.reaccion;i++){const z=c.z-p.v*.016;conducir(p,0,z,0,null,.016);c.z=p.z=z}
+  assert.equal(!!q.reaccion,golpe)
+ }
+})
 for(const [caso,v] of [['roce',1.25],['frente',12],['reversa',-6],['pared',17],['desnivel',10]]){
  test('carro contra peatón · '+caso,()=>{
   let retenido=false

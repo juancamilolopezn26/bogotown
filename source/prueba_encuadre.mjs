@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import * as T from '../dist/three.module.min.js'
-import {encuadre} from '../dist/encuadre.js'
+import {encuadre,desglosar,desglosarTramos} from '../dist/encuadre.js'
 import {montarThree,descomprimir} from '../dist/chico.js'
 import {construir} from '../dist/geometria.js'
 
@@ -181,4 +181,75 @@ for(const movil of [true,false]){
   corte.restaurar()
   assert.ok(arbol.visible)
  }
+}
+
+// En celular el índice recortado nace del tamaño de lo visible y crece: mismos triángulos y orden que el entero, también en lo que
+// la GPU recibe por tramos, y siempre en la misma geometría.
+{
+ let azar=7;const r=()=>(azar=Math.imul(azar,48271)%2147483647,Math.abs(azar)/2147483647)
+ const idx=[],pts=[]
+ for(let j=0;j<400*72+13;j++){const b=Math.floor(j/72),x=(b%20-10)*9+r(),z=(Math.floor(b/20)-10)*9+r(),k=pts.length/3;pts.push(x,r()*5,z,x+1,r()*5,z,x,r()*5,z+1);idx.push(k,k+1,k+2)}
+ const crear=()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));g.setIndex(new T.BufferAttribute(new Uint32Array(idx),1));return g}
+ const hacer=justo=>{const pasos=desglosar(T,crear(),64,justo);let p;do p=pasos.next();while(!p.done);return p.value}
+ const entero=hacer(false),justo=hacer(true),cam=new T.PerspectiveCamera(40,2,.1,300),f=new T.Frustum(),m=new T.Matrix4()
+ const gpu=new Map(),subir=g=>{const i=g.index;let b=gpu.get(i);if(!b)gpu.set(i,b=i.array.slice());else for(const {start,count} of i.updateRanges)b.set(i.array.subarray(start,start+count),start);i.clearUpdateRanges();return b}
+ const vistas=new Set();let indices=0,menor=1
+ for(let k=0;k<600;k++){
+  cam.fov=k%50<25?18:70;cam.updateProjectionMatrix();cam.position.set((r()-.5)*150,3,(r()-.5)*150);cam.rotation.y=r()*6.3;cam.updateMatrixWorld()
+  f.setFromProjectionMatrix(m.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+  const a=entero(f),b=justo(f)
+  assert.equal(!a,!b);if(!a||a.index.count===idx.length&&a.drawRange.count===Infinity)continue
+  assert.equal(a.drawRange.count,b.drawRange.count)
+  // A veces pasan varias vistas antes de que Three suba el índice.
+  if(k%3===0)continue
+  const n=a.drawRange.count,A=subir(a),B=subir(b);for(let i=0;i<n;i++)if(A[i]!==B[i])assert.fail('vista '+k+' índice '+i)
+  if(!vistas.has(b.index)){vistas.add(b.index);indices++}
+  menor=Math.min(menor,b.index.array.length/a.index.array.length);assert.equal(b,justo(f))
+ }
+ assert.ok(indices>2&&menor<.5,'crece: '+indices+' índices, el menor '+menor)
+}
+
+// En celular se dibujan tramos del índice original en vez de armar otro. Quitando lo que queda fuera de la vista y del sol tienen que
+// salir los mismos triángulos y en el mismo orden que con el índice recortado, y lo que sobra no puede tocar ninguno de los dos.
+for(const Tipo of [Uint16Array,Uint32Array]){
+ let azar=7;const r=()=>(azar=Math.imul(azar,48271)%2147483647,Math.abs(azar)/2147483647)
+ const idx=[],pts=[],bloques=Tipo===Uint16Array?290:900
+ for(let j=0;j<bloques*72+13;j++){const b=Math.floor(j/72),x=(b%20-10)*9+r(),z=(Math.floor(b/20)-10)*9+r(),k=pts.length/3;pts.push(x,r()*5,z,x+1,r()*5,z,x,r()*5,z+1);idx.push(k%65536,(k+1)%65536,(k+2)%65536)}
+ const crear=()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));g.setIndex(new T.BufferAttribute(new Tipo(idx),1));return g}
+ const hacer=(f,g)=>{const pasos=f(T,g);let p;do p=pasos.next();while(!p.done);return p.value}
+ const g=crear(),h=crear(),entero=hacer(desglosar,h),tramos=hacer(desglosarTramos,g),cam=new T.PerspectiveCamera(40,2,.1,300),luz=new T.OrthographicCamera(-20,20,20,-20,1,90)
+ const f=new T.Frustum(),s=new T.Frustum(),m=new T.Matrix4(),v=[new T.Vector3(),new T.Vector3(),new T.Vector3()],original=g.index.array.slice()
+ g.index.array=new Tipo(0) // ya en la tarjeta, el arreglo se suelta
+ const fuera=(k,vista)=>{for(let e=0;e<3;e++)v[e].fromArray(pts,3*original[k+e]);return vista.planes.some(p=>v.every(q=>p.distanceToPoint(q)<0))}
+ let vistas=0,sobran=0,mas=0,enteras=0,nulas=0
+ for(let k=0;k<500;k++){
+  cam.fov=k%50<25?18:70;cam.updateProjectionMatrix();cam.position.set((r()-.5)*150,3,(r()-.5)*150);cam.rotation.y=r()*6.3;cam.updateMatrixWorld()
+  f.setFromProjectionMatrix(m.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+  let sol=null;if(k%3===0){luz.position.set(cam.position.x+20,40,cam.position.z);luz.lookAt(cam.position);luz.updateMatrixWorld();sol=s.setFromProjectionMatrix(m.multiplyMatrices(luz.projectionMatrix,luz.matrixWorldInverse))}
+  const a=entero(f,sol),b=tramos(f,sol)
+  assert.equal(!a,!b);if(!a){nulas++;continue}
+  assert.equal(a===h,b===g);if(b===g){enteras++;continue}
+  vistas++
+  const esperado=a.index.array,total=a.drawRange.count;let j=0,anterior=-1
+  for(let i=0;i<b.n;i++){
+   const inicio=b.inicios[i]/Tipo.BYTES_PER_ELEMENT;assert.ok(Number.isInteger(inicio/216)&&inicio>anterior&&b.cuentas[i]>0&&inicio+b.cuentas[i]<=original.length);anterior=inicio+b.cuentas[i];mas=Math.max(mas,b.n)
+   for(let k=inicio;k<anterior;k+=216){
+    const fin=Math.min(k+216,anterior);let igual=j<total;for(let e=k;e<fin&&igual;e++)igual=esperado[j+e-k]===original[e]
+    if(igual){j+=fin-k;continue}
+    sobran++;for(let e=k;e<fin;e+=3)assert.ok(fuera(e,f)&&(!sol||fuera(e,sol)),'un bloque de más se alcanza a ver')
+   }
+  }
+  assert.equal(j,total,'faltan triángulos')
+ }
+ assert.ok(vistas>200&&sobran>100&&mas>5&&nulas+enteras>0,JSON.stringify({vistas,sobran,mas,nulas,enteras}))
+}
+// Dentro de la vista cada malla lleva sus tramos, y al terminar ninguna los conserva.
+{
+ const escena=new T.Scene(),grupo=new T.Group(),camara=new T.PerspectiveCamera(60,1,.1,60),geo=new T.PlaneGeometry(200,200,60,60).rotateX(-Math.PI/2);grupo.userData.calleFija=true
+ const a=new T.Mesh(geo,new T.MeshBasicMaterial()),b=new T.Mesh(geo,a.material);b.position.set(70,0,40);for(const o of [a,b])grupo.add(o);escena.add(grupo);escena.updateMatrixWorld();camara.position.y=2;camara.updateMatrixWorld()
+ const corte=encuadre(T,escena,camara,true,false,{value:0},true);corte.excluir(false)
+ // Dos mallas con la misma geometría ven pedazos distintos.
+ assert.ok(a.tramosVista.n&&b.tramosVista.n&&a.tramosVista!==b.tramosVista&&a.geometry===geo&&b.geometry===geo)
+ assert.notDeepEqual([...a.tramosVista.inicios.slice(0,a.tramosVista.n)],[...b.tramosVista.inicios.slice(0,b.tramosVista.n)])
+ corte.restaurar();assert.equal(a.tramosVista,null);assert.equal(b.tramosVista,null)
 }

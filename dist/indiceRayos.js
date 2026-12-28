@@ -6,6 +6,9 @@ export function iniciarIndice(self,construirBVH){
  const bloques=new Map()
  const paso=16
  const cuadrado=(x,z)=>x*x+z*z
+ // Lo que ya no tiene nadie se devuelve en el acto: el recolector de este hilo casi nunca pasa, y cada cuadra dejaba aquí varios
+ // MiB muertos (su copia entera, con 44 bytes por vértice).
+ const devolver=a=>{a.buffer.transfer?.(0)}
  const conteos=new Uint32Array(2048)
  let pesos=new Float32Array(0),bits=new Uint32Array(pesos.buffer)
 
@@ -45,8 +48,10 @@ export function iniciarIndice(self,construirBVH){
    x0=Math.min(x0,ax,bx,cx);x1=Math.max(x1,ax,bx,cx)
    z0=Math.min(z0,az,bz,cz);z1=Math.max(z1,az,bz,cz)
   }
-  if(!n)return null
-  return {caras:n===caras.length?caras:caras.slice(0,n),x0,z0,x1,z1}
+  if(!n){devolver(caras);return null}
+  const justas=n===caras.length?caras:caras.slice(0,n)
+  if(justas!==caras)devolver(caras)
+  return {caras:justas,x0,z0,x1,z1}
  }
 
  function distanciaLado(ax,az,bx,bz){
@@ -129,6 +134,8 @@ export function iniciarIndice(self,construirBVH){
     const bloque=compactar(datos,indices)
     if(bloque)bloques.set(id,bloque)
     else bloques.delete(id)
+    // Llegaron cedidos (rayos.js).
+    devolver(datos);devolver(indices)
    }
   }else if(tipo==='baja')bloques.delete(id)
   else if(tipo==='construir'){
@@ -140,8 +147,9 @@ export function iniciarIndice(self,construirBVH){
     const fila=4*textura.ancho,alto=Math.max(1,Math.ceil(longitud/fila)),actual=textura.alto
     return fila*(actual>=alto&&actual<=Math.max(32,alto*2)?actual:Math.ceil(alto/16)*16)
    }:null
-   const bvh=construirBVH(triangulos,x,z,dimensionar)
-   self.postMessage({bvh,version,total:triangulos.length/12,x,z},[bvh.buffer])
+   const total=triangulos.length/12,bvh=construirBVH(triangulos,x,z,dimensionar)
+   devolver(triangulos)
+   self.postMessage({bvh,version,total,x,z},[bvh.buffer])
   }
  }
 }

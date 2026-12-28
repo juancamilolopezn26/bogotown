@@ -121,6 +121,8 @@ export function vegetacion(T,scene,material,ligero){
   const objeto=nucleo?mesh:grupo
   const g=mesh.geometry
   const p=g.attributes.position.array
+  // Las briznas leen este arreglo mientras la cuadra exista: soltar.js no lo devuelve.
+  g.attributes.position.enUso=true
   const Tipo=g.index.array.constructor
   const i=nucleo?g.index.array:new Tipo(indices)
   const datos={g,p,i,inicioRaices}

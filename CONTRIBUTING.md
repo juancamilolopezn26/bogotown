@@ -9,6 +9,8 @@ Thanks for helping. Changes come in through pull requests, and the maintainer re
 
 You can write issues and pull requests in English or Spanish.
 
+If an AI assistant writes the commits, check that they carry your name and your GitHub email. Otherwise GitHub credits the assistant and not you.
+
 ## What to take care of
 
 - **Performance.** The city is built while the player moves. If you add geometry, say how heavy it is.

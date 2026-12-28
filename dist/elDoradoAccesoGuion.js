@@ -396,7 +396,7 @@ export function crearGuion(movil=false,semilla=20261221){
    porEntrar++;vestir(V,'taxi');V.puesto=TAXIS.cupo;V.cargando=false;V.viajeros=[]
    yield* entrar(V);porEntrar--;sim.taxis.push(V);sim.cuenta.taxisNuevos++
    const seguirPuesto=()=>{
-    const i=sim.taxis.indexOf(V),n=i?sim.taxis[i-1].puesto+1:0;if(n<V.puesto)V.puesto=n
+    const i=sim.taxis.indexOf(V),n=i>0?sim.taxis[i-1].puesto+1:0;if(n<V.puesto)V.puesto=n
     V.meta=V.puesto<TAXIS.cupo?TAXIS.puestos[V.puesto]:TAXIS.entra-6
    }
    yield* hasta(()=>{seguirPuesto();if(V.s>TAXIS.entra-24)V.dir=1;return V.s>TAXIS.entra})
