@@ -2,6 +2,7 @@
 // ECCI, Luis Amigó y Militar) y del occidente y el sur (universidadesOccidenteDatos.js). Edificios, canchas, pistas, plazoletas, parqueaderos, árboles, porterías y letreros.
 // El trazado sale de source/universidades/trazo.py y trazoOccidente.py; las rejas las dibuja cerramientos.js.
 import {borde,centro,desde,herramientas,horario} from './nacional.js'
+import {tocadas} from './celdasDeLote.js'
 import {cancha,explanada} from './predioPolicia.js'
 import {tools} from './parquesSalitre.js'
 import {cupo} from './cupos.js'
@@ -36,18 +37,7 @@ const quita=new Set(universidades.flatMap(c=>c.quita)),propios=new Set(edificios
 export const sustituye=id=>propios.has(id)
 const enCampus=(x,z)=>universidades.find(c=>dentro(c.lindero,x,z))
 export const celdasUniversidades=new Set()
-for(const {lindero:r} of universidades){
- const X=r.map(p=>p[0]),Z=r.map(p=>p[1])
- for(let x=min(...X);x<=max(...X);x+=8){
-  // Lo que cae en una celda que ya está no se vuelve a mirar.
-  let fila=NaN,id,esta
-  for(let z=min(...Z);z<=max(...Z);z+=8){
-   const j=floor((z+243)/256)
-   if(j!==fila){fila=j;id=celdaDe([x,z]);esta=celdasUniversidades.has(id)}
-   if(!esta&&dentro(r,x,z)){celdasUniversidades.add(id);esta=true}
-  }
- }
-}
+for(const {lindero} of universidades)tocadas(lindero,celdasUniversidades)
 // Un edificio se asoma a la celda vecina, que puede ser de otra página del relieve.
 export async function prepararCelda(id){
  const [i,j]=id.split('_').map(Number)

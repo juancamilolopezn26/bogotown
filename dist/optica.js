@@ -10,6 +10,20 @@ import {lejana} from './sombraLejana.js'
 // Cuántas fachadas pueden tener espejo exacto a la vez.
 // En celular sólo se reparten los de su único paso (reflejos.js): recorrer los demás, siempre en cero, alargaba cada programa.
 export const ESPEJOS=telefono&&!conSliders?Math.min(topeEspejos,R.espejos):topeEspejos
+// El compilador de las PowerVR se cae (y con él los gráficos) si un material lee el cubo del cielo con textureLod desde dos ramas:
+// la fachada lo hace en muro, torre y baranda. Con textureGrad compila. Se pide el mismo nivel: el paso de un texel de ese
+// nivel sobre la cara del cubo. Las demás tarjetas conservan la lectura de siempre.
+const powervr=(()=>{
+ try{
+  const gl=globalThis.document?.querySelector('#game')?.getContext('webgl2'),d=gl?.getExtension('WEBGL_debug_renderer_info')
+  return !!gl&&/PowerVR|Imagination/i.test(gl.getParameter(d?d.UNMASKED_RENDERER_WEBGL:gl.RENDERER))
+ }catch{return false}
+})()
+export const lecturaCielo=(porPaso=powervr)=>porPaso?`vec3 leerCielo(vec3 d,float nivel){
+ vec3 a=abs(d);
+ float m=max(a.x,max(a.y,a.z)),g=exp2(nivel)*2.*m/float(textureSize(cieloCalle,0).x);
+ return textureGrad(cieloCalle,d,a.x<m?vec3(g,0.,0.):vec3(0.,g,0.),a.z<m?vec3(0.,0.,g):vec3(0.,g,0.)).rgb;
+}`:'#define leerCielo(d,nivel) textureLod(cieloCalle,d,nivel).rgb'
 // Datos de los espejos que comparten todos los vidrios.
 export function datosEspejos(T){
  const n=ESPEJOS,serie=f=>Array.from({length:n},f)
@@ -69,6 +83,7 @@ uniform float aporteEspejo[ESPEJOS],cotaCalle;
 // texeles de cada nodo contienen su caja, su salto y su número de caras.
 uniform highp sampler2D mallaCalle;
 uniform samplerCube cieloCalle;
+${lecturaCielo()}
 uniform vec4 trazado;
 uniform vec3 solEscena;
 uniform vec3 solRef,cieloRef,sueloRef;
@@ -208,7 +223,7 @@ vec3 luzImpacto(vec3 punto,float recorrido,vec3 r,vec3 n,vec3 color,float tipo){
  if(tipo==7.)c=.594*c+vec3(.042,.059,.072)+luz*vec3(.043,.025,.008);
  if(tipo==8.||tipo==11.){
   vec3 otra=reflect(r,n);
-  c=vec3(.025,.042,.062)+.27*c+min(textureLod(cieloCalle,otra,1.15).rgb,vec3(4.))*
+  c=vec3(.025,.042,.062)+.27*c+min(leerCielo(otra,1.15),vec3(4.))*
     mix(vec3(.61,.78,.91),vec3(.39,.34,.52),luz)*smoothstep(-.01,.32,otra.y)*(.39+.46*pow(1.-clamp(abs(dot(r,n)),0.,1.),2.));
  }
  c=min(c,vec3(topeRef));
@@ -225,7 +240,7 @@ vec3 luzImpacto(vec3 punto,float recorrido,vec3 r,vec3 n,vec3 color,float tipo){
  // El índice llega a 175 m de su centro y se rehace al avanzar. Fundir lo último con
  // el horizonte para que las torres no aparezcan de golpe dentro del vidrio.
  float lejos=smoothstep(140.,190.,recorrido);
- if(lejos>0.)c=mix(c,textureLod(cieloCalle,vec3(r.x,max(r.y,.03),r.z),3.).rgb,lejos);
+ if(lejos>0.)c=mix(c,leerCielo(vec3(r.x,max(r.y,.03),r.z),3.),lejos);
  return c;
 }
 #endif
@@ -408,7 +423,7 @@ vec3 reflejoVivo(vec3 p,vec3 n,vec3 r){
    // dirección real. No arrastrar el árbol que está al lado del jugador.
    // Cerca del horizonte quedan los cerros y la ciudad más allá del BVH.
    float peso=(1.-espejo.a)*pesoRT*(1.-cobertura)/max(.0001,1.-pesoRT*cobertura)*smoothstep(.04,.30,dirRT.y);
-   vec3 fondo=textureLod(cieloCalle,dirRT,.4).rgb;
+   vec3 fondo=leerCielo(dirRT,.4);
    espejo.a+=peso;
    espejo.rgb=mix(espejo.rgb,fondo,peso/max(.0001,espejo.a));
   }
@@ -460,13 +475,13 @@ vec3 reflejoSereno(vec3 p,vec3 n,vec3 r,float d,out vec3 tono){
  // cubiertas de más allá. Desde el aire los pisos altos se volvían celestes al acercarse.
  alto=mix(alto,min(alto,2.),smoothstep(0.,.10,-r.y/plano));
  vec3 rumboR=vec3(r.x,max(r.y,.02),r.z),sol=normalize(solEscena);
- vec3 cielo=textureLod(cieloCalle,rumboR,.7*max(0.,ojoCalle.w)).rgb;
- vec3 bruma=textureLod(cieloCalle,vec3(r.x,.10*plano,r.z),5.).rgb;
+ vec3 cielo=leerCielo(rumboR,.7*max(0.,ojoCalle.w));
+ vec3 bruma=leerCielo(vec3(r.x,.10*plano,r.z),5.);
  vec3 frente=vec3(.075,.072,.07)*(mix(sueloRef,cieloRef,.5)+.45*max(0.,-dot(r.xz,sol.xz)/plano)*solRef)+.07*bruma;
  vec3 piso=vec3(.04,.04,.039)*(cieloRef+.45*max(0.,sol.y)*solRef);
  vec3 c=mix(cielo,frente,1.-smoothstep(2.,13.,alto));
  c=mix(c,piso,1.-smoothstep(-4.,1.5,alto));
- tono=mix(textureLod(cieloCalle,rumboR,6.).rgb,mix(frente,piso,1.-smoothstep(-4.,1.5,alto)),.75*(1.-smoothstep(0.,16.,alto)));
+ tono=mix(leerCielo(rumboR,6.),mix(frente,piso,1.-smoothstep(-4.,1.5,alto)),.75*(1.-smoothstep(0.,16.,alto)));
  return min(c,vec3(4.));
 }
 // El espejo de la fachada de al lado, sin rayos ni cubo detrás. Alfa: cuánto vale.

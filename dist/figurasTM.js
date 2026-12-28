@@ -479,6 +479,9 @@ mat3x4 hueso(int h,ivec2 f,float k){
   mallas.push(o);scene?.add(o)
  }
  alistar(huella);huella.receiveShadow=false;huella.count=0
+ // En celular el primer pasajero estrenaba estos dos programas en plena marcha: se enlazan en la carga, con un mapa de muestra.
+ const anticipar=scene?.userData?.anticiparPrograma
+ if(anticipar){const mapa=new T.Texture();anticipar(huella);anticipar(new T.InstancedMesh(ras,material(new T.MeshStandardMaterial({name:'Persona'}),mapa,0),1))}
  // Un modelo a la vez; cada tramo devuelve el control entre tandas cortas.
  function* armar(i,modelo,media,lejos){
   const esq=huesosDe(modelo),coc=cocina(T,esq),g=esq.malla.geometry,at=g.attributes

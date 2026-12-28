@@ -7,12 +7,38 @@ const CLAVE='bogotown.graficos',VECES=2,VENTANA=1800000,JUGADO=180000
 export {telefono as movil}
 // Cuántas recargas van desde la última vez que se pudo jugar tres minutos. Devuelve si se puede otra, y la anota. Con una
 // ventana de tres minutos, un celular que tarda más de uno en caerse no agotaba nunca la cuenta.
-export function otraVez(guardar=globalThis.sessionStorage,ahora=Date.now(),veces=VECES){
+const almacen=()=>{try{return globalThis.sessionStorage}catch{}}
+export function otraVez(guardar=almacen(),ahora=Date.now(),veces=VECES,clave=CLAVE){
  let van=[]
- try{van=(JSON.parse(guardar.getItem(CLAVE))||[]).filter(t=>ahora-t<VENTANA&&t<=ahora)}catch{}
+ try{van=(JSON.parse(guardar.getItem(clave))||[]).filter(t=>ahora-t<VENTANA&&t<=ahora)}catch{}
  if(van.length>=veces)return false
  // Sin dónde anotar no se recarga: podría no parar nunca.
- try{guardar.setItem(CLAVE,JSON.stringify([...van,ahora]))}catch{return false}
+ try{guardar.setItem(clave,JSON.stringify([...van,ahora]))}catch{return false}
+ return true
+}
+// Después de una caída Chrome le niega los gráficos al sitio durante dos minutos (casi todas las aperturas negadas al empezar, un
+// cuarto pasados dos minutos y medio). Se anota la hora para esperar, en vez de decir que el navegador no sirve.
+const CAIDA='bogotown.caida',ESPERA='bogotown.espera',PAUSA=130000
+const deTodas=()=>{try{return globalThis.localStorage}catch{}}
+export function anotarCaida(guardar=deTodas(),ahora=Date.now()){try{guardar.setItem(CAIDA,ahora)}catch{}}
+// Cuando el navegador niega los gráficos: false si no hubo una caída en la última media hora. Si la hubo, avisar(s) recibe cada segundo
+// los que faltan y al final se recarga; avisar(0) es que no se espera más y toca al jugador. Se espera una sola vez: a quien se le
+// caen siempre, o se los siguen negando después, repetir la cuenta sólo lo dejaba dando vueltas.
+export function esperarGraficos(avisar,guardar=deTodas()){
+ let hace=NaN
+ try{hace=Date.now()-guardar.getItem(CAIDA)}catch{}
+ if(!(hace>=0&&hace<VENTANA))return false
+ if(hace>=PAUSA||!otraVez(undefined,undefined,1,ESPERA)){avisar(0);return true}
+ // El plazo queda fijo: la caída de otra pestaña no lo alarga.
+ const fin=Date.now()+PAUSA-hace
+ const contar=()=>{
+  const s=Math.ceil((fin-Date.now())/1000)
+  if(s>0){avisar(s);setTimeout(contar,1000);return}
+  if(globalThis.navigator?.onLine!==false)return location.reload()
+  // Sin red, recargar cambia el juego por la página de error del navegador.
+  avisar(0);addEventListener('online',()=>location.reload(),{once:true})
+ }
+ contar()
  return true
 }
 let saliendo=false,volviendo=false,dentro=false
@@ -60,6 +86,7 @@ export async function abrirGraficos(lienzo,opciones,avisar){
   })
   if(!volvio){volver(avisar);return new Promise(()=>{})}
  }
+ lienzo.addEventListener('webglcontextlost',()=>{if(!saliendo)anotarCaida()})
  if(!telefono){
   // Los programas y texturas a medio crear no sobreviven: la carga terminaba en error. Jugando se espera a que vuelva.
   lienzo.addEventListener('webglcontextlost',()=>{

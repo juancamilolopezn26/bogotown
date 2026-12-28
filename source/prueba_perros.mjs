@@ -61,7 +61,7 @@ const alto=nombre=>caja.find(c=>c.nombre===nombre).hi[1]
 assert.ok(alto('echado')<alto('quieto')-.1)
 // El juego conecta el módulo junto a vida().
 const juego=readFileSync(new URL('../dist/juego.js',import.meta.url),'utf8')
-assert.match(juego,/import \{perros\} from '\.\/perros\.js'/)
+assert.match(juego,/import \{perros,anticipoPerro\} from '\.\/perros\.js'/)
 // Otros frentes de la calle se enganchan en el mismo punto: basta con que quede cerca.
 assert.match(juego,/vida\(p,dt,now,entorno\)\n(  \w+\.actualizar\([^\n]*\n){0,6}  jauria\.actualizar\(dt,p\)/)
 console.log('perros: ok',cab.v,'vértices',cab.i/3,'triángulos',F,'cuadros',(archivo.length/1024).toFixed(0)+' KB')

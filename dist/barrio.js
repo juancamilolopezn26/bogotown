@@ -51,7 +51,7 @@ function building([id,lo,hi,ring]){
    // de balcón ni marquesinas. Dividir los paños largos en módulos.
    const sala=mat==='glass'&&h>=1.21&&h<=3.45&&w>=.72
    const n=sala?Math.max(1,Math.round(w/3.7)):1
-   const uv=sala?[0,-1024,0,-1023,n,-1023,n,-1024]:[s/rep,a/rep,s/rep,(a+h)/rep,(s+w)/rep,(a+h)/rep,a/rep]
+   const uv=sala?[0,-1024,0,-1023,n,-1023,n,-1024]:[s/rep,a/rep,s/rep,(a+h)/rep,(s+w)/rep,(a+h)/rep,(s+w)/rep,a/rep]
    b.face(mat,[pb,P(s,a+h,o),P(s+w,a+h,o),pw],color,uv)
   }
   let box=(color,s,y,o,w,h,d,mat='solid')=>b.box(mat,color,...P(s,y,o),w,h,d,ang)
@@ -533,6 +533,9 @@ export function build([data,inventory]){
  // multiplicar las llamadas de dibujo por cada cuadrícula de 64 metros.
  b.apoyoSalto=scene.userData.saltos?.lote()
  b.porMaterial=mobile
+ // Se arma de primero, lejos del pico de la carga: en celular también nace compacto. Lejos de Chicó nadie lo dibuja y con decimales
+ // eran 46 MiB en JavaScript.
+ b.compactar=true
  // Al activar el detalle de todo el barrio, los opacos pueden compartir
  // dibujo e índice espacial. Conservar la ordenación de los transparentes.
  b.agruparOpacos=!mobile

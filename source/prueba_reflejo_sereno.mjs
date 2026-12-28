@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import * as T from '../dist/three.module.min.js'
 import {planos} from '../dist/planos.js'
-import {vidrioGLSL,conectar,caminoReflejo} from '../dist/optica.js'
+import {vidrioGLSL,conectar,caminoReflejo,lecturaCielo} from '../dist/optica.js'
 import {sereno} from '../dist/luzDelDia.js'
 const [desde,hasta,marcha]=sereno.value
 assert.ok(desde>=4&&hasta>desde&&hasta<=530&&marcha===1,'El reflejo sereno viene encendido')
@@ -84,5 +84,20 @@ for(const propio of [false,true]){const s={uniforms:{},fragmentShader:'void main
  assert.ok(rayo(30,.5,40)>13,'Desde la calle, un piso alto refleja el cielo')
  assert.equal(rayo(1.2,.02,20),1.2+.02*22,'Desde la calle nada cambia')
  assert.ok(Math.abs(rayo(20,-.004,40)-rayo(20,.004,40))<1,'Sin salto al cruzar el horizonte')
+}
+// En las PowerVR el cubo del cielo se lee con textureGrad, porque con textureLod en dos ramas su compilador se cae. Pide el
+// mismo nivel que textureLod: el paso, medido en texeles de la cara mayor, es 2^nivel. Nadie más cambia de lectura.
+{
+ assert.equal(lecturaCielo(false),'#define leerCielo(d,nivel) textureLod(cieloCalle,d,nivel).rgb')
+ assert.ok(vidrioGLSL.includes(lecturaCielo(false))&&vidrioGLSL.split('textureLod(cieloCalle').length===2,'Todas las lecturas del cielo pasan por leerCielo')
+ const pvr=lecturaCielo(true);assert.ok(!pvr.includes('textureLod')&&pvr.includes('g=exp2(nivel)*2.*m/float(textureSize(cieloCalle,0).x)'))
+ const N=256
+ for(const d of [[1,.2,-.3],[-.4,.1,.9],[.3,-2,.5],[.1,.05,.7]])for(const nivel of [0,.7,3,5,6]){
+  const a=d.map(Math.abs),m=Math.max(...a),g=2**nivel*2*m/N,k=a.indexOf(m)
+  for(const paso of [a[0]<m?[g,0,0]:[0,g,0],a[2]<m?[0,0,g]:[0,g,0]]){
+   assert.equal(paso[k],0,'El paso va sobre la cara')
+   assert.ok(Math.abs(Math.log2(Math.hypot(...paso)/m*.5*N)-nivel)<1e-9)
+  }
+ }
 }
 console.log('Reflejo sereno: sin espejos de lejos ni en marcha')

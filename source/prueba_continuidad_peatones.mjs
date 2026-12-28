@@ -30,7 +30,7 @@ for(let i=-1;i<=4;i++)for(let j=-3;j<=1;j++){
 const no=()=>false
 function escenario(mobile,bloqueo=no){
  const scene=new T.Scene(),deps={T,scene,mobile,hour:0,altura:()=>0,cars:[{sport:true}],bloqueo,
-  rutaPeatonal,carrilParalelo:ciclas.paralelo,enCorredor:no,hueco94:no,excavado:no,invasionTM:no,bloqueoTM:no,museoTM:null,personaDe:()=>0}
+  rutaPeatonal,carrilParalelo:ciclas.paralelo,enCorredor:no,hueco94:no,islote94:no,excavado:no,invasionTM:no,bloqueoTM:no,museoTM:null,personaDe:()=>0}
  return new Function(...Object.keys(deps),'gltf','clone','mergeGeometries',fuente+`
   mergeGeo=mergeGeometries
   plantillas.set(0,{gltf,clone,ciclos:ciclos(gltf),...unir(gltf,mergeGeo)})
@@ -150,6 +150,21 @@ function pruebasPuntuales(){
   assert.equal(vida(p,0,0,[],true),true)
   assert.equal(vida(p,1/30,50,[]),false)
   assert.equal(q.g,undefined)
+ }
+ {
+  // Quien cruza se dibuja aunque lo estén mirando: si su modelo llegó tarde, se asoma de a poco.
+  const {persona,paso,plantillas}=ensayo()
+  const q=persona(0,-20);q.cruce=0;q.modelo='tardio'
+  paso();plantillas.set(q.modelo,plantillas.get(0));paso()
+  assert.ok(q.g.visible&&q.cobertura.value<.1,'sin aparecer de golpe')
+  for(let i=0;i<30;i++)paso()
+  assert.equal(q.cobertura.value,1)
+ }
+ // Para entrar se espera el modelo de quien está cerca, no el de quien apenas se ve.
+ for(const [z,entra] of [[-50,true],[-20,false]]){
+  const {persona,vida,p}=ensayo()
+  persona(0,z).modelo='futuro'
+  assert.equal(vida(p,0,1,[],true),entra,'a '+-z+' m')
  }
  {
   // Reproducir el ciclo completo de la pasajera, incluida la espera

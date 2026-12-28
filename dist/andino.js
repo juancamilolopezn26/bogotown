@@ -136,11 +136,8 @@ function comercio82(T,mats){
  mats.vitrinas82=new T.MeshPhongMaterial({map,emissiveMap:map,emissive:0x65635d,alphaTest:.41})
  const vidrio=new T.MeshPhongMaterial({vertexColors:true,envMap:mats.env,reflectivity:.72,
   transparent:true,opacity:.32,depthWrite:false,specular:0x404348,shininess:65})
- vidrio.onBeforeCompile=shader=>{
-  // El paño de la insignia está laminado sobre un respaldo casi negro.
-  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
-   'if(vColor.r<.016)outgoingLight*=.26;\n#include <opaque_fragment>')
- }
+ // El paño de la insignia está laminado sobre un respaldo casi negro (metal.js).
+ vidrio.userData.respaldo=.016
  mats.cristal82=reflejar(vidrio,mats.sonda)
 }
 export function andino(T,mats,b,id,ring,nivel,diferir=false){

@@ -112,7 +112,7 @@ node source/prueba_caminosTM.mjs
 
 ## Recorridos, flota y estructuras
 
-`recorridosTM.js` tiene 48 recorridos de ida o de vuelta sacados del GTFS y trazados sobre las vías exclusivas de OSM. Se genera después de `planta.py`, y las estructuras después de los recorridos:
+`recorridosTM.js` tiene 50 recorridos de ida o de vuelta sacados del GTFS y trazados sobre las vías exclusivas de OSM. Se genera después de `planta.py`, y las estructuras después de los recorridos:
 
 ```
 P=~/bogotown-tm-datos/.venv/bin/python; D=~/bogotown-tm-datos
@@ -124,6 +124,7 @@ node source/prueba_tm.mjs
 node source/transmilenio/prueba_red.mjs
 ```
 
+- `agregar.mjs carpeta-de-datos` suma rutas por los tramos y puestos que ya existen, sin rehacer la red ni las estructuras. Así entraron B75 y H75, con el GTFS del 21 de diciembre de 2026; también están en `SERVICIOS` de `recorridos.py`.
 - Al terminar un recorrido el bus sigue por otro (`sigue`), así que en los portales no aparece ni desaparece nadie. Solo se corta en Soacha, 30 m después del borde del mapa.
 - `corregir` deja el carril paralelo al andén, lo corre hasta 4,22 m del borde donde cabe un segundo bus y lo saca de las piezas de estación. `despejar` repite la revisión con la carrocería completa. Los nodos corregidos son comunes a todas las rutas.
 - Cada parada usa el vagón que dice el GTFS. `repartir` pasa rutas a los vagones que quedaban solos. Los puestos son los mismos de `centros()` en `estacionTM.js`, para que las puertas coincidan.
