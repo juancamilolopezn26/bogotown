@@ -1,16 +1,21 @@
 import {vidrioGLSL,conectar,caminoReflejo} from './optica.js'
+import {telefono} from './telefono.js'
 // Streaming por celdas · Tres niveles. No descarga el GLB maestro ni el inventario completo.
-export function crearObrero() {
+export function crearObrero(alUsarlo=telefono) {
  const local=async args=>(await import('./geometria.js')).construir(...args);
- let w;
- try{w=new Worker(new URL('./obrero.js',import.meta.url),{type:'module'})}
- catch{return {montar:local,cerrar(){}}}
- let activo=null;
- w.onmessage=({data})=>{const p=activo;activo=null;if(p)data.error?p.reject(Error(data.error)):p.resolve(data.m)};
- w.onerror=e=>{w.terminate();w=null;if(activo)local(activo.args).then(activo.resolve,activo.reject);activo=null};
+ let w,activo=null,abierto=false;
+ function abrir(){
+  abierto=true
+  try{w=new Worker(new URL('./obrero.js',import.meta.url),{type:'module'})}catch{w=null;return}
+  w.onmessage=({data})=>{const p=activo;activo=null;if(p)data.error?p.reject(Error(data.error)):p.resolve(data.m)};
+  w.onerror=e=>{w.terminate();w=null;if(activo)local(activo.args).then(activo.resolve,activo.reject);activo=null};
+ }
+ // Sólo lo ocupa una cuadra de Chicó. En celular se abre al llegar a ella: en el resto de la ciudad era otro hilo cargado sin oficio.
+ if(!alUsarlo)abrir()
  return {
    montar:args=>new Promise((resolve,reject)=>{
       if(activo) return reject(Error('El generador ya está ocupado'));
+      if(!abierto)abrir()
       if(!w)return local(args).then(resolve,reject);activo={resolve,reject,args};w.postMessage(args);
    }),
    cerrar(){w?.terminate();activo?.reject(Error('Cancelado'));activo=null}

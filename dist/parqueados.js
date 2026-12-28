@@ -36,7 +36,8 @@ function azar(x,z,semilla) {
 function preparar(datos) {
   const indice = new Map(), señales = new Map(), segmentos = []
   function registrar(via) {
-    const [cm,clase,nombre,puntos,unico,manual,nivel] = via, w = cm*.01
+    // Por posición, como en transito.js: entre corchetes falla a veces en iPhone.
+    const cm = via[0], clase = via[1], nombre = via[2], puntos = via[3], unico = via[4], manual = via[5], nivel = via[6], w = cm*.01
     // Las vías bajo nivel (pasos inferiores) no tienen cupos: se ubican a ras del relieve.
     const lados = clase > 1 || principal.test(nombre) || clase === 1 && !unico || nivel < 0 ? [] :
       manual !== undefined ? [manual === 0 ? 1 : -1] :

@@ -1803,6 +1803,7 @@ export function rotularBus(q,[ruta,destino]){
 // la otra trayectoria lo va a alcanzar casi al mismo tiempo.
 function avance(q,p,dt,libre){
  if(!dt)return 0
+ if(q.huye>p.movilidad?.reloj)libre*=1.5
  const u=sin(q.a),v=cos(q.a)
  let tope=Math.min(libre,p.movilidad?.regular(q)??Infinity),limite=Infinity
  function frenar(d){

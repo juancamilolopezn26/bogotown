@@ -14,6 +14,21 @@ assert.ok(sede,'Los colegios del norte no tienen módulo: siguen los predios gen
 const {colegios}=await import('../dist/colegiosNorteDatos.js'),{dentro,edificios,celdasColegios}=sede
 const linea=(await readFile(new URL('sedes.js',dist),'utf8')).split('\n').find(l=>l.includes("import('./colegiosNorte.js')"))
 for(const id of celdasColegios)assert.ok(linea?.match(/'([^']+)'/)[1].split(' ').includes(id),'sedes.js no carga el módulo en '+id)
+// Por renglones o punto por punto, un lote pisa las mismas celdas.
+{
+ const {tocadas}=await import('../dist/celdasDeLote.js'),{floor,min,max}=Math
+ for(const {lindero:r} of colegios){
+  const X=r.map(p=>p[0]),Z=r.map(p=>p[1]),uno=new Set(),otro=new Set()
+  for(let x=min(...X);x<=max(...X);x+=8)for(let z=min(...Z);z<=max(...Z);z+=8)if(dentro(r,x,z))uno.add(floor((x+128)/256)+'_'+floor((z+243)/256))
+  tocadas(r,otro);assert.deepEqual([...otro].sort(),[...uno].sort())
+ }
+}
+// Una pestaña abierta desde antes de publicar ya tiene el nacional.js viejo: lo que no traía se pide a un archivo propio, o la celda no
+// se arma nunca.
+for(const f of ['colegiosNorte.js','universidadesNorte.js']){
+ const texto=await readFile(new URL(f,dist),'utf8'),de=texto.match(/import \{([^}]*)\} from '\.\/nacional\.js'/)[1].split(',')
+ assert.ok(!de.includes('tocadas')&&texto.includes("import {tocadas} from './celdasDeLote.js'"),f+' le pide a nacional.js algo que la pestaña vieja no tiene')
+}
 const aSeg=(p,a,b)=>{const u=b[0]-a[0],w=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*u+(p[1]-a[1])*w)/(u*u+w*w||1)));return Math.hypot(p[0]-a[0]-u*t,p[1]-a[1]-w*t)}
 const vias=[],solidos=[],vistos=new Set(),caras=[0,0,0],quita=new Set(colegios.flatMap(c=>c.quita)),porCelda={}
 let piedra=0

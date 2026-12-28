@@ -1,5 +1,6 @@
 import {franjas} from './franjas.js'
 import {telefono} from './telefono.js'
+import {plan} from './planificador.js'
 // Una consulta a WebGL que espera respuesta del proceso de la GPU (isReady,
 // estado del enlace, uniforms) dura lo que ese proceso tarde en vaciar su
 // cola: 0,1 ms en reposo, 20 a 50 ms medidos si está creando pipelines de
@@ -65,7 +66,8 @@ export function prepararProgramas(T,scene,camera,renderer){
  const paralelo=!!renderer.extensions?.has('KHR_parallel_shader_compile')
  const gpu=turnoGPU(renderer),fila=telefono&&!paralelo?filaGPU(renderer):null
  const vistos=new WeakSet(),instancias=new WeakSet(),espejos=[],otros=[]
- const imagenes=new Set(),enlace=new Set(),consultados=new WeakSet()
+ const imagenes=new Set(),enlace=new Set(),consultados=new WeakSet(),sinEspera=telefono&&!paralelo&&!!renderer.getContext?.().fenceSync
+ let enlazado=null
  const mapas=['map','normalMap','emissiveMap','alphaMap','roughnessMap','metalnessMap','aoMap','bumpMap']
  const lineal=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
  let pendiente=false,activo=true
@@ -120,6 +122,7 @@ export function prepararProgramas(T,scene,camera,renderer){
   return true
  }
  scene.userData.subirImagen=registrar.imagen
+ if(telefono)scene.userData.subirCapas=t=>{if(activo&&grandes.capas(t)&&!pendiente)programar()}
  registrar.mapas=objetos=>{
   if(!activo||!renderer.initTexture)return
   for(const o of objetos)if(o.material)for(const k of mapas)textura(o.material[k])
@@ -181,7 +184,10 @@ export function prepararProgramas(T,scene,camera,renderer){
      // anterior vacía toda la cola de la GPU. El que ya se dibujó está listo.
      if(p.isReady&&p.getUniforms&&!p.enUso&&!consultados.has(p))enlace.add(p)
     }
+    // Sin KHR, una valla puesta tras el enlace dice lo mismo. Jugando, el primer dibujo esperaba de 35 a 60 ms por los uniforms.
+    else if(sinEspera&&plan.enJuego)for(const p of datos?.programs?.values()||[])if(!consultados.has(p))enlace.add(p)
    }
+   if(sinEspera&&enlace.size)avisar()
   }finally{
    lista.length=0
    renderer.setRenderTarget(previo,cara,nivel)
@@ -195,7 +201,43 @@ export function prepararProgramas(T,scene,camera,renderer){
    break
   }
  }
+ // Una valla tras lo pedido: cuando pasa, la GPU ya enlazó.
+ function avisar(){
+  const gl=renderer.getContext()
+  if(enlazado)gl.deleteSync(enlazado)
+  enlazado=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()
+ }
+ // Leer los tres registros de diagnóstico en WebGL puede esperar a
+ // toda la cola de dibujo. Omitirlos sólo con enlace exitoso confirmado.
+ function leerUniforms(p){
+  const gl=renderer.getContext?.(),debug=renderer.debug
+  const comprobar=debug?.checkShaderErrors
+  try{
+   if(comprobar&&gl?.getProgramParameter(p.program,gl.LINK_STATUS))debug.checkShaderErrors=false
+   p.getUniforms()
+   consultados.add(p)
+  }finally{if(comprobar)debug.checkShaderErrors=comprobar}
+ }
+ // Al terminar la carga, los programas anticipados que aún no se han dibujado. Si la GPU sigue ocupada, preguntarle ahora la esperaría con
+ // el juego quieto: quedan para cuando avise.
+ registrar.consultar=alDia=>{
+  if(!sinEspera||renderer.getContext().isContextLost())return
+  if(alDia){
+   for(const p of renderer.info.programs)if(p.program){p.getUniforms();consultados.add(p)}
+   enlace.clear()
+   return
+  }
+  for(const p of renderer.info.programs)if(p.program&&!consultados.has(p))enlace.add(p)
+  if(!enlace.size)return
+  avisar()
+  if(!pendiente)programar()
+ }
  function completar(){
+  if(sinEspera&&enlazado){
+   const gl=renderer.getContext()
+   if(gl.getSyncParameter(enlazado,gl.SYNC_STATUS)!==gl.SIGNALED)return
+   gl.deleteSync(enlazado);enlazado=null
+  }
   for(const p of enlace){
    enlace.delete(p)
    if(!p.program||p.enUso)continue
@@ -205,15 +247,7 @@ export function prepararProgramas(T,scene,camera,renderer){
    const listo=p.isReady()
    gpu.marcar()
    if(!listo){enlace.add(p);break}
-   // Leer los tres registros de diagnóstico en WebGL puede esperar a
-   // toda la cola de dibujo. Omitirlos sólo con enlace exitoso confirmado.
-   const gl=renderer.getContext?.(),debug=renderer.debug
-   const comprobar=debug?.checkShaderErrors
-   try{
-    if(comprobar&&gl?.getProgramParameter(p.program,gl.LINK_STATUS))debug.checkShaderErrors=false
-    p.getUniforms()
-    consultados.add(p)
-   }finally{if(comprobar)debug.checkShaderErrors=comprobar}
+   leerUniforms(p)
    break
   }
  }
@@ -244,7 +278,7 @@ export function prepararProgramas(T,scene,camera,renderer){
   if(registrar.pendientes())programar()
  }
  // Los programas del contexto perdido ya no existen: consultarlos apagaba la anticipación por el resto de la partida.
- renderer.domElement?.addEventListener?.('webglcontextrestored',()=>enlace.clear())
+ renderer.domElement?.addEventListener?.('webglcontextrestored',()=>{enlace.clear();enlazado=null})
  registrar.pendientes=()=>espejos.length+otros.length+imagenes.size+enlace.size+grandes.pendientes
  // Antes del primer dibujo podemos compilar sin esperar un cuadro por
  // material. No girar en vacío si sólo falta la respuesta de la GPU.
@@ -257,6 +291,9 @@ export function prepararProgramas(T,scene,camera,renderer){
  }
  function alta({child}){registrar(child)}
  registrar.paralelo=paralelo
+ // Sin la extensión, un programa que nace jugando detiene la GPU de un celular de 50 a 300 ms. Los módulos que lo saben de antemano
+ // (perros, pasajeros, casas) entregan aquí una malla de muestra durante la carga; no se dibuja nunca.
+ if(telefono&&!paralelo)scene.userData.anticiparPrograma=registrar
  // Sin la extensión sólo se anticipan los sectores del generador.
  // Los actores y el resto de la escena conservan su carga inicial en lote.
  if(paralelo){
@@ -331,6 +368,9 @@ export function anticiparVariantes(T,scene,camera,renderer,vidrio,entorno=[],fig
  siluetas.add(new T.Mesh(geo,new T.MeshDepthMaterial(profundidad)),
   new T.Mesh(geo,new T.MeshDepthMaterial({...profundidad,map})),
   new T.Mesh(geo,new T.MeshDepthMaterial({...profundidad,side:T.DoubleSide})))
+ // Las manchas de los carros parqueados y lo que lleva textura por las dos caras: en celular se enlazaban en marcha.
+ if(telefono)siluetas.add(new T.InstancedMesh(geo,new T.MeshDepthMaterial(profundidad),1),
+  new T.Mesh(geo,new T.MeshDepthMaterial({...profundidad,map,side:T.DoubleSide})))
  lote.add(new T.Mesh(geo,new T.MeshBasicMaterial({fog:false})),
   new T.LineSegments(geo,new T.LineBasicMaterial({vertexColors:true})),
   new T.Mesh(geo,new T.MeshPhongMaterial({map})),
@@ -364,6 +404,8 @@ export function anticiparVariantes(T,scene,camera,renderer,vidrio,entorno=[],fig
  const rgba=new T.BufferGeometry()
  rgba.setAttribute('color',new T.Float32BufferAttribute([1,1,1,1],4))
  lote.add(new T.Mesh(rgba,new T.MeshBasicMaterial({map,transparent:true,vertexColors:true})))
+ // El metal de las estaciones de TransMilenio (estacionTM.js), que en celular se enlazaba al llegar a la primera.
+ if(telefono)lote.add(new T.Mesh(rgba,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})))
  const gestos=new T.BufferGeometry(),punto=new T.Float32BufferAttribute([0,0,0],3)
  gestos.morphAttributes.position=[punto,punto]
  const espejo=new T.Scene(),copias=new T.Group()
@@ -444,7 +486,8 @@ export function puertaProgramas(renderer,camera,plazo=4000,precalentar=false){
  function consultar(p,leer){
   const debug=renderer.debug,comprobar=debug?.checkShaderErrors
   try{
-   if(comprobar&&p.program&&gl?.getProgramParameter(p.program,gl.LINK_STATUS))debug.checkShaderErrors=false
+   // Sin contexto los registros llegan nulos y three se cae al leerlos.
+   if(comprobar&&(gl?.isContextLost?.()||p.program&&gl?.getProgramParameter(p.program,gl.LINK_STATUS)))debug.checkShaderErrors=false
    return leer.call(p)
   }finally{if(comprobar)debug.checkShaderErrors=comprobar}
  }

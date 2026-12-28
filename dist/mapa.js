@@ -2,9 +2,11 @@ import {abreviar,rotular,reservar,distancia,colorMapa} from './cartografia.js'
 import {interiorMapa} from './cobertura.js'
 import {bloquesPintados} from './sueloPintado.js'
 import {lejana} from './relieve.js'
-import {$,lighting,horaLocal,mobile} from './render.js'
+import {$,lighting,horaLocal} from './render.js'
+import {tactil} from './telefono.js'
 import {descomprimir} from './chico.js'
 import {tr} from './idioma.js'
+import {seguirDedo} from './dedo.js'
 import {doble,glifo,segun} from './leyendas.js'
 const partida=['Balcony 93','Carrera 16',5.45,-140.25,-1.45,.13]
 const chico=[
@@ -271,7 +273,7 @@ const nombreDe=d=>traducir(d[0]),zonaDe=d=>traducir(d[1])
 // En inglés una vía genérica («Vía de servicio») aparece también por su traducción.
 const viaTraducida=(via,q)=>{const s=tr(via);return s!==via&&normalizar(s).includes(q)}
 
-export function mapa(p,cambiar,viajar,paradas=[],extras=()=>[],sectores=()=>[]){
+export function mapa(p,cambiar,viajar,paradas=[],extras=()=>[],sectores=()=>[],enEncargo=()=>false){
  const modal=$('#barrio'),foto=$('#vistaMapa'),list=$('#paradas'),aqui=$('#aqui')
  const panel=$('#atlas'),luz=$('#luz'),cerrar=$('#cerrarMapa'),pie=$('#columna .pie')
  modal.setAttribute('aria-label',tr('Mapa de Bogotá'))
@@ -314,14 +316,25 @@ export function mapa(p,cambiar,viajar,paradas=[],extras=()=>[],sectores=()=>[]){
  const viajarYa=crear('button',tr('Viajar')),marcar=crear('button',tr('Marcar')),quitar=crear('button','×')
  const info=crear('div')
  quitar.setAttribute('aria-label',tr('Cerrar selección'));viajarYa.className='viajar'
- info.append(titulo,dist);ficha.append(info,marcar,viajarYa,quitar);ficha.hidden=true
+ info.append(titulo,dist);ficha.hidden=true
+ // Con un encargo en curso, la misma ficha pregunta antes de viajar.
+ const duda=crear('div',null,'duda'),irIgual=crear('button'),quedarme=crear('button')
+ duda.setAttribute('role','group');duda.setAttribute('aria-label',tr('Si viajas, se cancela tu encargo'))
+ irIgual.innerHTML=glifo('A')+' '+tr('Viajar');quedarme.innerHTML=glifo('B')+' '+tr('Quedarme')
+ duda.append(irIgual,quedarme);duda.hidden=true
+ ficha.append(info,marcar,viajarYa,duda,quitar)
  busqueda.after(ficha)
  const verMarca=crear('button','','verMarca')
  verMarca.hidden=true;barraMapa.before(verMarca)
  let elegido=null,marca=null,pulsables=[],ventana=[],ultimoMetro=-1
- const miniTexto=$('#mini span'),rotuloMini=doble(tr(mobile?'Mapa':'Mapa · G'),tr('Mapa')+' '+glifo('↑'))
+ const miniTexto=$('#mini span'),rotuloMini=doble(tr(tactil?'Mapa':'Mapa · G'),tr('Mapa')+' '+glifo('↑'))
  miniTexto.innerHTML=rotuloMini
+ function preguntar(si){
+  duda.hidden=!si;marcar.hidden=viajarYa.hidden=quitar.hidden=si
+  ficha.classList.toggle('preguntando',si)
+ }
  function seleccionarPunto(d,centrar=false){
+  preguntar(false)
   d=marcaDelCruce(d,marca)
   elegido=d;tooltip.hidden=true;ficha.hidden=!d
   if(d){
@@ -347,6 +360,11 @@ export function mapa(p,cambiar,viajar,paradas=[],extras=()=>[],sectores=()=>[]){
  verMarca.onclick=()=>{if(local())seleccionar('ciudad');seleccionarPunto(marca,true)}
  quitar.onclick=()=>seleccionarPunto(null)
  viajarYa.onclick=()=>ir(elegido)
+ irIgual.onclick=()=>ir(elegido,true)
+ quedarme.onclick=()=>{
+  seleccionarPunto(elegido)
+  if(segun(true,false))viajarYa.focus({preventScroll:true})
+ }
  function indicar(ctx,s){
   const x=marca[2]-p.x,z=marca[3]-p.z,d=Math.hypot(x,z)
   if(d<7){fijar(null);return}
@@ -461,16 +479,28 @@ export function mapa(p,cambiar,viajar,paradas=[],extras=()=>[],sectores=()=>[]){
  function refrescar(){if(!pendiente)pendiente=requestAnimationFrame(dibujar)}
  function alternar(){
   const abrir=modal.hidden
+  // Viajar antes de haber entrado la primera vez dejaba la ciudad a medio armar: el juego nunca avisaba que ya estaba listo.
+  if(abrir&&$('#loading')?.classList?.contains('visto')===false)return
   modal.hidden=!abrir;cambiar(abrir);sitio=null
   if(abrir){
    panel.scrollTop=0;arrastre=null;ventana=sectores();zoom=40;cx=p.x;cz=p.z;centrarVista();tooltip.hidden=true
    seleccionar(modo);cerrar.focus({preventScroll:true})
   }else{
+   if(!duda.hidden)seleccionarPunto(null)
    arrastre=null;ventana=[];dedos.clear();$('#mini').blur()
   }
  }
- async function ir(destino){
+ async function ir(destino,seguro=false){
   if(viajando||!destino)return
+  if(!seguro&&enEncargo()){
+   seleccionarPunto(destino);preguntar(true)
+   dist.textContent=nombreDe(destino)+' · '+dist.textContent
+   titulo.textContent=tr('Si viajas, se cancela tu encargo')
+   // Enter y Espacio caen en la opción segura; con mando el foco lo lleva mando().
+   if(segun(true,false))quedarme.focus({preventScroll:true})
+   if(panel.scrollHeight>panel.clientHeight)ficha.scrollIntoView({block:'nearest'})
+   return
+  }
   const [,,x,z,a,pitch,tablero]=destino
   viajando=true
   if(!modal.hidden)alternar()
@@ -607,7 +637,7 @@ export function mapa(p,cambiar,viajar,paradas=[],extras=()=>[],sectores=()=>[]){
   if(local()||!atlas||e.button!==0||dedos.size>=2)return
   const [x,y]=relativo(e)
   dedos.set(e.pointerId,[x,y])
-  canvas.setPointerCapture(e.pointerId)
+  seguirDedo(canvas,e.pointerId)
   if(dedos.size===2){pinza=gesto();arrastre=null}
   else arrastre={x,y,cx,cz,id:e.pointerId,mov:false}
  }
@@ -692,6 +722,11 @@ export function mapa(p,cambiar,viajar,paradas=[],extras=()=>[],sectores=()=>[]){
   if(modal.hidden)return
   if(sitio===null){fila=0;alCursor(p.x,p.z);activar(local()?'lista':'cursor')}
   if(e.menu){alternar();return}
+  if(!duda.hidden){
+   if(e.a){irIgual.onclick();return}
+   if(e.b)quedarme.onclick()
+   return duda.hidden?(local()?'foto':'mapa')+'Sel':'duda'
+  }
   if(e.b){
    if(!elegido){alternar();return}
    seleccionarPunto(null)
@@ -768,7 +803,7 @@ export function mapa(p,cambiar,viajar,paradas=[],extras=()=>[],sectores=()=>[]){
   }
   if((e.code==='KeyG'&&$('#help').hidden)||(!modal.hidden&&['Escape','KeyP'].includes(e.code))){
    e.preventDefault();e.stopImmediatePropagation()
-   if(!e.repeat)alternar()
+   if(!e.repeat)e.code==='Escape'&&!duda.hidden?quedarme.onclick():alternar()
   }else if(!modal.hidden&&!local()&&['+','=','-','ArrowDown','ArrowUp','ArrowRight','ArrowLeft','Home','/'].includes(e.key)){
    e.preventDefault();e.stopImmediatePropagation()
    if(e.key==='/')busqueda.focus()

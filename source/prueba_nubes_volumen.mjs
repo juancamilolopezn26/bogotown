@@ -1,22 +1,33 @@
-// Las nubes se vuelven a iluminar al cambiar la hora, sin recalcular el ruido fijo.
+// Las nubes se vuelven a iluminar al cambiar la hora, sin recalcular el ruido fijo. Un mapa entero se pinta en
+// franjas, cada una en su envío: de una vez pasaba de los 2 s que aguanta un Adreno 610 y la tarjeta se reiniciaba.
 import assert from 'node:assert/strict'
 import * as T from '../dist/three.module.min.js'
 import {prepararCielo,relojSolar} from '../dist/cielo.js'
 for(const ligero of [false,true]){
  const eventos={},puertaProgramas={activa:true},ruido=new T.Texture(),reloj=relojSolar(T)
- let destino=null,ruidos=0,mapas=0,completos=0
+ let destino=null,ruidos=0,mapas=0,completos=0,envios=0,franja=null
  const renderer={
   puertaProgramas,domElement:{addEventListener:(k,f)=>{eventos[k]=f}},extensions:{has:()=>true},
   coordinateSystem:T.WebGLCoordinateSystem,xr:{enabled:false},autoClear:true,
+  getContext:()=>({flush(){envios++;franja=null}}),
   getRenderTarget:()=>destino,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
   setRenderTarget(rt){destino=rt},
   render(){
    assert.equal(puertaProgramas.activa,false)
    const nombre=destino.texture.name
    if(nombre==='Relieve de nubes'||nombre==='Masa de nubes')ruidos++
-   if(nombre.startsWith('Nubes ')){mapas++;if(!destino.scissorTest)completos++}
+   if(!nombre.startsWith('Nubes '))return
+   assert.ok(destino.scissorTest,'Ningún mapa se pinta de una sola vez')
+   const {x,y,z,w}=destino.scissor,lado=destino.width
+   if(z<lado){mapas++;return}
+   // Franja de un mapa entero: de abajo arriba, sin huecos, y nunca dos en el mismo envío.
+   assert.equal(franja,null,'Cada franja va en su propio envío');franja=y
+   assert.equal(x,0);assert.equal(y,alto);assert.ok(w<=lado/16)
+   alto+=w
+   if(alto===lado){alto=0;mapas++;completos++}
   }
  }
+ let alto=0
  const cielo=prepararCielo(T,renderer,new T.Texture(),ligero,ruido)
  for(const hora of [8,12,16,17]){
   const tarde=reloj.fijar(hora)

@@ -6,7 +6,7 @@ import {readFileSync,existsSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import * as T from '../dist/three.module.min.js'
 const dist=new URL('../dist/',import.meta.url),zip=u=>JSON.parse(gunzipSync(readFileSync(new URL(u,import.meta.url))))
-globalThis.fetch=async r=>new Response(readFileSync(new URL(String(r).split('?')[0],dist)))
+globalThis.fetch=async r=>{try{return new Response(readFileSync(new URL(String(r).split('?')[0],dist)))}catch{return new Response('',{status:404})}}
 const {enMapa}=await import('../dist/cobertura.js')
 for(let i=-26;i<=-22;i++)for(const j of i<-23?[-50,-49]:[-50])assert.ok(enMapa(i*256,j*256-115)&&existsSync(new URL('ciudad/urbana/'+i+'_'+j+'.bin',dist)),'falta la celda '+i+'_'+j)
 const zona=await import('../dist/guaymaralZona.js').catch(e=>{if(e.code==='ERR_MODULE_NOT_FOUND')return null;throw e})

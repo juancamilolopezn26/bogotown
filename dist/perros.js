@@ -12,6 +12,7 @@ import {bloqueo,calleCercana} from './espacio.js'
 import {bytes} from './vida.js'
 import {modeloPersona,escenaEditable,personaDe} from './modelosPersonas.js'
 import {sueloDePie} from './personajes.js'
+import {soltarDatos} from './soltar.js'
 const {sin,cos,atan2,hypot,min,max,abs,floor,sqrt,PI}=Math
 const envolver=a=>atan2(sin(a),cos(a)),limitar=(x,a,b)=>max(a,min(b,x))
 const MAX=mobile?6:12,RADIO=mobile?42:62,DUENOS=mobile?1:3
@@ -39,20 +40,51 @@ const ESCENAS=[
  {tipo:'sueltos',x:428,z:-3270,a:-1.2,persona:[0,12],razas:['labrador','criollo','pug']}
 ]
 // ---------------------------------------------------------------- Modelo
+// Un renglón de la textura de vértices.
+const W=1024
+// Las medidas del archivo van en uniforms: así el programa se puede enlazar en la carga, antes de bajar el perro.
+function pelo(mapa,posTex,nrmTex,R,vientre){
+ const material=new T.MeshStandardMaterial({map:mapa,roughness:1,metalness:0})
+ material.onBeforeCompile=s=>{
+  Object.assign(s.uniforms,{posTex:{value:posTex},nrmTex:{value:nrmTex},filas:{value:R},vientre:{value:vientre}})
+  s.vertexShader=`uniform highp sampler2D posTex;uniform sampler2D nrmTex;uniform int filas;uniform float vientre;
+attribute vec4 cuadros,cuadrosB,pelaje;varying vec4 vPelaje;
+ivec2 celda(float f){return ivec2(gl_VertexID%${W},int(f)*filas+gl_VertexID/${W});}
+vec3 posDe(float f){return texelFetch(posTex,celda(f),0).xyz;}
+vec3 nrmDe(float f){return texelFetch(nrmTex,celda(f),0).xyz*(255./127.)-128./127.;}
+`+s.vertexShader.replace('#include <beginnormal_vertex>',`vec3 objectNormal=normalize(mix(
+ mix(nrmDe(cuadros.x),nrmDe(cuadros.y),cuadros.z),mix(nrmDe(cuadrosB.x),nrmDe(cuadrosB.y),cuadrosB.z),cuadros.w));`)
+   .replace('#include <begin_vertex>',`vec3 transformed=mix(mix(posDe(cuadros.x),posDe(cuadros.y),cuadros.z),
+ mix(posDe(cuadrosB.x),posDe(cuadrosB.y),cuadrosB.z),cuadros.w);
+ // Patas cortas: se comprime solo lo que queda bajo el vientre.
+ transformed.y=transformed.y<vientre?transformed.y*cuadrosB.w:transformed.y-vientre*(1.-cuadrosB.w);
+ vPelaje=pelaje;`)
+  s.fragmentShader='varying vec4 vPelaje;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+ // El tinte conserva el relieve del pelaje (luminancia relativa) y aclara la silla negra.
+ {float l=dot(diffuseColor.rgb,vec3(.3,.59,.11));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vPelaje.rgb*clamp(pow(l/.1,.38),.35,1.25),vPelaje.a);}`)
+ }
+ material.customProgramCacheKey=()=>'perro-vat-2'
+ return material
+}
+const mancha=mapa=>new T.MeshBasicMaterial({color:0x0c0a08,alphaMap:mapa,transparent:true,opacity:.55,
+ depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})
+export const anticipoPerro=()=>[pelo(new T.Texture(),null,null,1,0),mancha(new T.Texture())].map(m=>new T.InstancedMesh(new T.BufferGeometry(),m,1))
 let modelo=null,cargando=false
 async function cargar(){
  const buf=await bytes('perro',AbortSignal.timeout(10000)),dv=new DataView(buf),n=dv.getUint32(4,true)
  const cab=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,8,n)))
  const al4=b=>b+(-b%4+4)%4
  let o=8+n
- const idx=new Uint16Array(buf,o,cab.i);o+=al4(cab.i*2)
- const uv=new Uint16Array(buf,o,cab.v*2);o+=al4(cab.v*4)
+ // Copiados: como ventanas sobre el archivo lo retenían entero, 1,6 MiB.
+ const idx=new Uint16Array(buf,o,cab.i).slice();o+=al4(cab.i*2)
+ const uv=new Uint16Array(buf,o,cab.v*2).slice();o+=al4(cab.v*4)
  const N=cab.v*3,F=cab.cuadros
  const qp=new Int16Array(buf,o,N*F);o+=al4(N*F*2)
  const qn=new Int8Array(buf,o,N*F);o+=al4(N*F)
  const imagen=await createImageBitmap(new Blob([new Uint8Array(buf,o,cab.tex)],{type:'image/webp'}))
  // Cada cuadro ocupa R filas de W vértices; las diferencias se acumulan por ciclo.
- const W=1024,R=Math.ceil(cab.v/W),pos=new Float32Array(W*R*F*4),nrm=new Uint8Array(W*R*F*4)
+ const R=Math.ceil(cab.v/W),pos=new Float32Array(W*R*F*4),nrm=new Uint8Array(W*R*F*4)
  const a=new Int32Array(N),b=new Int32Array(N),{min:lo,max:hi}=cab
  // Ceder entre cuadros sin interrumpir la reconstrucción de las diferencias.
  let inicio=performance.now()
@@ -69,7 +101,7 @@ async function cargar(){
    pos[t]=lo[c]+(a[k]+32768)/65535*(hi[c]-lo[c]);nrm[t]=b[k]+128
   }
  }
- const textura=(datos,tipo)=>{const t=new T.DataTexture(datos,W,R*F,T.RGBAFormat,tipo);t.needsUpdate=true;return t}
+ const textura=(datos,tipo)=>{const t=new T.DataTexture(datos,W,R*F,T.RGBAFormat,tipo);t.needsUpdate=true;return soltarDatos(t)}
  const posTex=textura(pos,T.FloatType),nrmTex=textura(nrm,T.UnsignedByteType)
  const quieto=cab.ciclos.find(c=>c[0]==='quieto')[1],g=new T.BufferGeometry()
  const reposo=new Float32Array(N),normal=new Float32Array(N)
@@ -83,27 +115,7 @@ async function cargar(){
  g.setAttribute('uv',new T.BufferAttribute(uv,2,true))
  const mapa=new T.Texture(imagen);mapa.flipY=false;mapa.colorSpace=T.SRGBColorSpace;mapa.anisotropy=4;mapa.needsUpdate=true
  const vientre=.46*cab.alto
- const material=new T.MeshStandardMaterial({map:mapa,roughness:1,metalness:0})
- material.onBeforeCompile=s=>{
-  s.uniforms.posTex={value:posTex};s.uniforms.nrmTex={value:nrmTex}
-  s.vertexShader=`uniform highp sampler2D posTex;uniform sampler2D nrmTex;
-attribute vec4 cuadros,cuadrosB,pelaje;varying vec4 vPelaje;
-ivec2 celda(float f){return ivec2(gl_VertexID%${W},int(f)*${R}+gl_VertexID/${W});}
-vec3 posDe(float f){return texelFetch(posTex,celda(f),0).xyz;}
-vec3 nrmDe(float f){return texelFetch(nrmTex,celda(f),0).xyz*(255./127.)-128./127.;}
-`+s.vertexShader.replace('#include <beginnormal_vertex>',`vec3 objectNormal=normalize(mix(
- mix(nrmDe(cuadros.x),nrmDe(cuadros.y),cuadros.z),mix(nrmDe(cuadrosB.x),nrmDe(cuadrosB.y),cuadrosB.z),cuadros.w));`)
-   .replace('#include <begin_vertex>',`vec3 transformed=mix(mix(posDe(cuadros.x),posDe(cuadros.y),cuadros.z),
- mix(posDe(cuadrosB.x),posDe(cuadrosB.y),cuadrosB.z),cuadros.w);
- // Patas cortas: se comprime solo lo que queda bajo el vientre.
- transformed.y=transformed.y<${vientre.toFixed(4)}?transformed.y*cuadrosB.w:transformed.y-${vientre.toFixed(4)}*(1.-cuadrosB.w);
- vPelaje=pelaje;`)
-  s.fragmentShader='varying vec4 vPelaje;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
- // El tinte conserva el relieve del pelaje (luminancia relativa) y aclara la silla negra.
- {float l=dot(diffuseColor.rgb,vec3(.3,.59,.11));
- diffuseColor.rgb=mix(diffuseColor.rgb,vPelaje.rgb*clamp(pow(l/.1,.38),.35,1.25),vPelaje.a);}`)
- }
- material.customProgramCacheKey=()=>'perro-vat-1'
+ const material=pelo(mapa,posTex,nrmTex,R,vientre)
  const ciclos={}
  for(const [nombre,ini,cuantos,zancada] of cab.ciclos)ciclos[nombre]={ini,n:cuantos,zancada}
  return {g,material,ciclos,collar:cab.collar,vientre,alto:cab.alto}
@@ -162,8 +174,7 @@ export function perros(){
   }
   const mapa=new T.DataTexture(alfa,d,d);mapa.needsUpdate=true;mapa.magFilter=mapa.minFilter=T.LinearFilter
   const disco=new T.PlaneGeometry(1,1).rotateX(-PI/2)
-  sombras=new T.InstancedMesh(disco,new T.MeshBasicMaterial({color:0x0c0a08,alphaMap:mapa,transparent:true,opacity:.55,
-   depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),MAX+escenas.length)
+  sombras=new T.InstancedMesh(disco,mancha(mapa),MAX+escenas.length)
   sombras.instanceMatrix.setUsage(T.DynamicDrawUsage);sombras.count=0;sombras.boundingSphere=new T.Sphere()
   sombras.userData.anticiparMateriales=true
   sombras.renderOrder=1;sombras.userData.sinPiso=sombras.userData.perros=true;scene.add(sombras)

@@ -8,9 +8,11 @@ import {libre} from './impactos.js'
 import {efectos} from './efectos.js'
 import {arsenal,ARMAS,CALIBRES} from './arsenal.js'
 import {tr} from './idioma.js'
+import {seguirDedo} from './dedo.js'
 const {sin,cos,min,max,hypot,exp,atan2}=Math
 const $=id=>document.getElementById(id)
 export {movimiento}
+const CABEZA=4
 export function accion({T,scene,camera,p,altura,bloqueo,piso,say,contacto,invalidar,sonido,habilitado,activar,tercera,estatica,alDisparar,persona}){
  const fis=movimiento(p,altura,piso),fx=efectos(T,scene)
  let avatar=estatica?null:protagonista(T,scene,{persona,armasReales:true}),puesta=persona
@@ -151,7 +153,7 @@ export function accion({T,scene,camera,p,altura,bloqueo,piso,say,contacto,invali
  for(const [i,b] of botones.entries())b.onclick=()=>{b.blur();cambiar(i)}
  $('ojos').onclick=()=>{$('ojos').blur();alternar()}
  function pulsar(b,fn,fin){
-  b.onpointerdown=e=>{if(!habilitado())return;e.preventDefault();b.setPointerCapture(e.pointerId);b.classList.add('held');fn()}
+  b.onpointerdown=e=>{if(!habilitado())return;e.preventDefault();seguirDedo(b,e.pointerId,b.onlostpointercapture);b.classList.add('held');fn()}
   b.onlostpointercapture=()=>{b.classList.remove('held');fin?.()}
   b.onclick=e=>{if(e.detail===0){fn();fin?.()}}
  }
@@ -182,7 +184,7 @@ export function accion({T,scene,camera,p,altura,bloqueo,piso,say,contacto,invali
   if(Math.abs(anteriorA-p.a)>2.95)rumbo=objetivo
   anteriorA=p.a
   const suelo=altura(p.x,p.z)+piso.offset+piso.apoyo()+fis.apoyo
-  Object.assign(estado,{x:p.x,y:suelo+fis.aire,z:p.z,a:rumbo,velocidad:vel,suelo,elevacion:fis.apoyo,obstaculo:fis.gesto,salto:fis.aire,trepando:fis.trepando,vertical:fis.vertical,ataque:fase,arma,modelo:ARMAS.indexOf(sel),combo,apuntar})
+  Object.assign(estado,{x:p.x,y:suelo+fis.aire,z:p.z,a:rumbo,velocidad:vel,suelo,elevacion:fis.apoyo,obstaculo:fis.gesto,salto:fis.aire,trepando:fis.trepando,vertical:fis.vertical,ataque:fase,arma,modelo:ARMAS.indexOf(sel),combo,apuntar,armado:arma!==0,acercar:arma!==0&&(mirando||apunta)})
  }
  // retrato(camera): otra cámara mira al jugador, que se dibuja aunque se juegue en primera persona.
  let retrato=null,montado=null
@@ -210,11 +212,12 @@ export function accion({T,scene,camera,p,altura,bloqueo,piso,say,contacto,invali
   }
   const objetivo=contacto?.(desde.x,desde.y,desde.z,pos.x,pos.y,pos.z,arma?.073:.29)
   if(objetivo)pos.lerpVectors(desde,pos,objetivo.t)
-  const pared=!libre(altura,piso,p.x,y,p.z,pos.x,pos.y,pos.z,.09,pos)
+  const pared=!libre(altura,piso,p.x,y,p.z,pos.x,pos.y,pos.z,.09,pos,objetivo?.auto)
   const tx=pos.x,ty=pos.y,tz=pos.z
   let delito=false
   if(!pared&&objetivo){
-   delito=objetivo.golpe(sel.daño)==='delito'
+   // Un tiro en la cabeza vale por varios en el cuerpo.
+   delito=objetivo.golpe(arma&&objetivo.cabeza?sel.daño*CABEZA:sel.daño)==='delito'
    acierto=.18
   }
   if(arma){

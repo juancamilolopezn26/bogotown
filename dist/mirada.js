@@ -1,3 +1,4 @@
+import {seguirDedo} from './dedo.js'
 // Clic en la escena o primera pulsación de movimiento. El control se
 // solicita en el gesto del usuario, nunca al cargar, enfocar o cerrar un menú.
 export function mirada(view,{disponible,mover,cambiar,pausar,limpia}){
@@ -60,7 +61,7 @@ export function mirada(view,{disponible,mover,cambiar,pausar,limpia}){
   }
   if(arrastre||bloqueado())return
   arrastre={x:e.clientX,y:e.clientY,id:e.pointerId}
-  view.setPointerCapture(e.pointerId)
+  seguirDedo(view,e.pointerId)
  })
  view.addEventListener('pointermove',e=>{
   if(e.pointerType==='mouse'){
