@@ -23,7 +23,7 @@ const {T,mats,scene,construirSector,cargar:cargarModulo,limpiar}=await preparar(
 const modulo=(nombre,deps,api)=>new Function(...Object.keys(deps),readFileSync(new URL(`../dist/${nombre}.js`,import.meta.url),'utf8')
  .replace(/^import .*$/gm,'').replace(/^export /gm,'').replace(/import\(/g,'importar(')+';return {'+api+'}')(...Object.values(deps))
 const importar=async()=>{throw Error('sin red')} // sin personas descargadas la pista funciona igual, solo vacía
-const gentePista=modulo('pistaSalsoteca',{bailarin,ESTILOS,reposo(){},PISTA,telefono:false,importar},'pista,OBSTACULOS')
+const gentePista=modulo('pistaSalsoteca',{bailarin,ESTILOS,reposo(){},PISTA,mobile:false,importar},'pista,OBSTACULOS')
 const espera=ms=>new Promise(r=>setTimeout(r,ms))
 try{
  // --- La cuenta del baile ---

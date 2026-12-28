@@ -3,7 +3,7 @@
 import {bailarin,ESTILOS} from './baile.js'
 import {reposo} from './personajes.js'
 import {PISTA} from './interiorSalsoteca.js'
-import {telefono} from './telefono.js'
+import {mobile} from './telefono.js'
 const {sin,cos,abs,floor,min,max,hypot,PI}=Math
 const BOLA=[6,2.95,5.5],SEPARACION=.7
 const ROSA=[1,.1,.38],AMBAR=[1,.52,.08],CIAN=[.06,.62,1],MORADO=[.42,.12,1]
@@ -16,10 +16,9 @@ const PAREJAS=[
  {u:7.75,v:3.95,a:-.7,lleva:'oficina06',sigue:'mujer05',fase:16},
  {u:7.85,v:7.15,a:3.9,lleva:'hombre17',sigue:'mujer14',fase:24}
 ]
-const MOVIL=telefono||!!globalThis.matchMedia?.('(pointer:coarse)').matches
-const parejas=MOVIL?PAREJAS.slice(0,2).map(q=>({...q,lleva:'hombre17'})):PAREJAS
+const parejas=mobile?PAREJAS.slice(0,2).map(q=>({...q,lleva:'hombre17'})):PAREJAS
 // Quietos: el DJ y quienes conversan en la barra. a: rumbo, 0 mira a +v.
-const PUBLICO=MOVIL?[]:[{u:4.75,v:2.35,a:1.2,persona:'mujer05'},{u:7.95,v:2.55,a:-2.4,persona:'oficina06'}]
+const PUBLICO=mobile?[]:[{u:4.75,v:2.35,a:1.2,persona:'mujer05'},{u:7.95,v:2.55,a:-2.4,persona:'oficina06'}]
 const PAREJA={persona:'mujer07',u:9.2,v:4.1,a:-1.3} // baila con el jugador; mientras, espera al borde de la pista
 export const OBSTACULOS=[...parejas.map(q=>[q.u-.5,q.v-.5,q.u+.5,q.v+.5,1.7]),...PUBLICO.map(q=>[q.u-.2,q.v-.2,q.u+.2,q.v+.2,1.7])]
 
@@ -39,7 +38,7 @@ export function pista({T,g,scene}){
  const bola=new T.Mesh(esfera,new T.MeshBasicMaterial({vertexColors:true}));bola.position.set(...BOLA);grupo.add(bola)
  const cable=new T.Mesh(new T.CylinderGeometry(.012,.012,.36,5),new T.MeshBasicMaterial({color:0x222226}));cable.position.set(BOLA[0],3.42,BOLA[2]);grupo.add(cable)
  // --- Puntos de luz: rayos de la bola hasta los muros, el piso y el techo ---
- const suma={transparent:true,depthWrite:false,blending:T.AdditiveBlending,fog:false},PUNTOS=MOVIL?48:110
+ const suma={transparent:true,depthWrite:false,blending:T.AdditiveBlending,fog:false},PUNTOS=mobile?48:110
  const puntos=new T.InstancedMesh(new T.CircleGeometry(.07,10),new T.MeshBasicMaterial({...suma,color:0xffffff}),PUNTOS),rayos=[]
  for(let i=0;i<PUNTOS;i++){const y=.75-1.6*(i+.5)/PUNTOS,r=Math.sqrt(1-min(.99,y*y)),a=i*2.39996;rayos.push([r*cos(a),y,r*sin(a)]);puntos.setColorAt(i,color.setRGB(...[ROSA,CIAN,AMBAR,[.8,.8,.9]][i%4]).multiplyScalar(.5))}
  puntos.frustumCulled=false;puntos.renderOrder=2;grupo.add(puntos)
@@ -94,7 +93,7 @@ export function pista({T,g,scene}){
   return carga??=(async()=>{
    const listo=(que,f)=>que.then(f).catch(e=>console.warn('Gente de la salsoteca',e))
    await Promise.all([
-    listo(sumar(MOVIL?'hombre17':'hombre07',.5,5.3,PI/2),f=>gente.push({tipo:'dj',f})),
+    listo(sumar(mobile?'hombre17':'hombre07',.5,5.3,PI/2),f=>gente.push({tipo:'dj',f})),
     listo(sumar(PAREJA.persona,PAREJA.u,PAREJA.v,PAREJA.a),f=>{quieto(f,77);compañera=f}),
     ...parejas.map(q=>listo(Promise.all([sumar(q.lleva,q.u,q.v,q.a),sumar(q.sigue,q.u,q.v,q.a+PI)]),([a,b])=>gente.push({tipo:'pareja',q,a,b}))),
     ...PUBLICO.map((q,i)=>listo(sumar(q.persona,q.u,q.v,q.a),f=>{quieto(f,i*991+13);gente.push({tipo:'publico',f})}))
