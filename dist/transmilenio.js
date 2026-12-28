@@ -102,7 +102,7 @@ export function transmilenio(T,scene,altura,offsetPuente=()=>0,mats={}){
  }
  function bloqueo(x,z,r,desnivel=0,excepto=null){
   // Desde el andén (nivel de embarque) los muros los resuelve pisoTM.js.
-  if(desnivel>-1.5&&desnivel<.6&&bloqueoTM(x,z,r))return true
+  if(bloqueoTM(x,z,r,altura,desnivel))return true
   return flota.bloqueo(x,z,r,desnivel,excepto)
  }
  // La mezcla de sonido lee la misma flota sin copiar posiciones por cuadro.

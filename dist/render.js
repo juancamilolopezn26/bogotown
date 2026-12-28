@@ -22,9 +22,12 @@ import {variarSuelos} from './suelos.js'
 import {muros,murosGLSL,camposMuro,conPatina} from './patina.js'
 import {conCortina} from './muroCortina.js'
 import {soltarLienzos,soltarImagen} from './soltar.js'
-import {telefono} from './telefono.js'
+import {telefono,mobile as deCelular} from './telefono.js'
 import {insistir} from './turnos.js'
 import {apartes,abrirAparte} from './texturasAparte.js'
+import {comprimidas,abrirComprimida} from './texturasCelular.js'
+import {dosVueltas} from './dosVueltas.js'
+import {sinOpcionesRepetidas} from './opcionesTextura.js'
 import {brillo,darBrillo,orientarCielo,corregirAlbedo,hojaClara,destelloGLSL} from './brillo.js'
 import * as T from './three.module.min.js';
 export {T}
@@ -57,7 +60,7 @@ export const pick=a=>a[Math.floor(rnd()*a.length)],rand=(a,b)=>a+(b-a)*rnd()
 export function semillaArbolado(){seed=1542271461}
 // 1 mientras la avioneta va en el aire (cerros.js).
 export const enVuelo={value:0}
-export const mobile=matchMedia('(pointer:coarse)').matches
+export const mobile=deCelular
 if(telefono)soltarLienzos(T)
 export const scene=new T.Scene(),camera=new T.PerspectiveCamera(71,1,.085,26000)
 // La escena es el sistema de coordenadas fijo del mapa. Los hijos que sí
@@ -76,6 +79,8 @@ if(!telefono){
 // en la consola un sombreador que no compila: en celular no se piden.
 if(telefono)renderer.debug.checkShaderErrors=false
 const gl=renderer.getContext(),di=gl.getExtension('WEBGL_debug_renderer_info')
+dosVueltas(renderer,T)
+sinOpcionesRepetidas(gl,renderer.domElement)
 export const software=di&&/swiftshader|llvmpipe/i.test(gl.getParameter(di.UNMASKED_RENDERER_WEBGL))
 brillo.activo&&=!mobile&&!software
 if(brillo.activo)orientarCielo(T.ShaderChunk)
@@ -344,12 +349,18 @@ export async function setup(){
  const luz=gi==='0'?null:prepararLuz(T,gi)
  const files='red_brick red_bricks_04 red_bricks_04N concrete_wall_004 concrete_pavement_02 concrete_pavement_02N concrete_floor_02 red_brick_pavers asphalt_02 asphalt_02N cesped cortezas oak ash arbolado sky ao wooden_lounge lebombo variacion_suelo granos_asfalto'.split(' ')
  let n=0
- const llegan=[]
+ const llegan=[],livianas=comprimidas(renderer)
  await Promise.all(files.map(async k=>{
   const falta=()=>{throw Error('Falta la imagen '+k)}
-  let t,traer
-  if(apartes.has(k))[t,traer]=abrirAparte(T,renderer,k+'.webp')
-  else t=await insistir(()=>loader.loadAsync(k+(k==='sky'?'.jpg?cumulos':k=='ao'?'.png':k==='asphalt_02'||k==='asphalt_02N'?'.webp?v=2':'.webp'))).catch(falta)
+  // Si la liviana no llega o viene dañada, se sigue con la de siempre.
+  let t=livianas.has(k)?await abrirComprimida(T,k).catch(e=>{console.warn('Sin textura liviana',k,e)}):null,traer,veces=0
+  const liviana=!!t
+  if(!liviana&&apartes.has(k))[t,traer]=abrirAparte(T,renderer,k+'.webp')
+  else if(!liviana){
+   const url=k+(k==='sky'?'.jpg?cumulos':k==='asphalt_02'||k==='asphalt_02N'?'.webp?v=2':'.webp')
+   // Cada intento con otra dirección: Safari puede guardar la imagen que falló y devolver esa misma falla sin volver a pedirla.
+   t=await insistir(()=>loader.loadAsync(url+(veces++?(url.includes('?')?'&':'?')+'intento='+veces:''))).catch(falta)
+  }
   tex[k]=t
   if(!k.endsWith('N')&&k!=='ao'&&k!=='variacion_suelo'&&k!=='granos_asfalto')t.colorSpace=T.SRGBColorSpace
   if(!['ash','oak','arbolado','ao','sky'].includes(k))t.wrapS=t.wrapT=T.RepeatWrapping
@@ -357,7 +368,7 @@ export async function setup(){
   // La oclusión del núcleo sólo se lee en rojo: un byte por texel, no cuatro.
   if(k==='ao')t.format=T.RedFormat
   if(traer)llegan.push(traer().catch(falta))
-  else if(telefono)t.onUpdate=soltarImagen
+  else if(telefono&&!liviana)t.onUpdate=soltarImagen
   $('#track').style.setProperty('--avance',++n/(files.length+3))
  }))
  texturasListas=Promise.all(llegan);texturasListas.catch(()=>{})
@@ -471,7 +482,7 @@ let gradual
 export let ciclosSol,lejos
 export function iniciarEncuadre(){
  if(corteVista)return
- corteVista=prepararEncuadre(T,scene,camera,mobile,!mobile,enVuelo)
+ corteVista=prepararEncuadre(T,scene,camera,mobile,!mobile,enVuelo,mobile&&telefono&&renderer.extensions.has('WEBGL_multi_draw'))
  // El núcleo recibe calleFija tras asentar el terreno, antes del primer dibujo.
  if(!mobile&&new URLSearchParams(location.search).get('solGradual')!=='0'){
   gradual=solGradual(T,renderer,scene,sun)
@@ -809,16 +820,18 @@ export class Batch{
   recortar(vertices){this.length=3*vertices;this.lista.length=(this.ancha?3:4)*vertices}
   devolver(){this.lista.devolver()}
  }
- static lote(m,compactar=true){
+ static lote(m,compactar=true,soldar=compactar){
   const editable=m==='grass'||m==='paving',A=Batch.Lista
   // El arbolado consulta y modifica el terreno antes de terminarlo. Sus
   // coordenadas y colores intermedios conservan la precisión de Number.
   return {m,pos:editable?[]:new A(Float32Array),n:compactar&&m!=='baldosaT'&&!Batch.normalExacta.has(m)&&!Batch.suelosNormales.has(m)?new Batch.Compacta(false):new A(Float32Array),
    c:editable?[]:compactar&&!Batch.colorExacto.has(m)?new Batch.Compacta(true):new A(Float32Array),
-   u:compactar&&Batch.sinUV.has(m)?null:new A(Float32Array),i:editable?[]:new A(Uint32Array)}
+   u:soldar&&Batch.sinUV.has(m)?null:new A(Float32Array),i:editable?[]:new A(Uint32Array)}
  }
  constructor(group=scene,split=true,compactar=true){
   this.g=group;this.chunks={};this.split=split;this.compactar=compactar&&Batch.compacto!==false
+  // En celular no nace compacto, pero sí sin vértices repetidos ni láminas que nadie lee: todo lo que sigue es más chico.
+  this.soldar=compactar
   this.origen=V();this.lado=V();this.normal=V()
  }
  face(m,p,c,uv=Batch.uv,norms=null){
@@ -849,7 +862,7 @@ export class Batch{
   const tam=agrupar?96:64
   const dividir=this.split&&(!agrupar||m==='solid'||m==='oak'||m==='ash')
   const key=dividir?m+'_'+Math.floor(A[0]/tam+.5)+'_'+Math.floor(A[2]/tam+.5):m
-  const o=this.chunks[key]??=Batch.lote(m,this.compactar),a=o.pos.length/3
+  const o=this.chunks[key]??=Batch.lote(m,this.compactar,this.soldar),a=o.pos.length/3
   // Las caras planas comparten una normal y normalmente un color. Los
   // vectores de trabajo pertenecen al lote y no se guardan en las mallas.
   if(!norms){
@@ -908,9 +921,9 @@ export class Batch{
   // En una cuadra sin divisiones cada lado del tubo comparte la arista
   // anterior. Mantener la costura final (otra UV) y el orden de los triángulos.
   // Los filtros de fachada necesitan recibir cada cara por separado.
-  if(this.compactar&&!this.split&&this.g?.userData?.calleFija&&this.face===caraPropia&&!Array.isArray(c)&&
+  if(this.soldar&&!this.split&&this.g?.userData?.calleFija&&this.face===caraPropia&&!Array.isArray(c)&&
      (m==='trunk'||m==='solid'||m==='steel'||m==='hilo')){
-   const o=this.chunks[m]??=Batch.lote(m,this.compactar),color=col(c)
+   const o=this.chunks[m]??=Batch.lote(m,this.compactar,this.soldar),color=col(c)
    for(let i=0;i<circulo.length;i+=2){
     n.copy(u).multiplyScalar(circulo[i]).addScaledVector(v,circulo[i+1])
     const j=o.pos.length/3,t=franja+(i/2)/N
@@ -945,9 +958,9 @@ export class Batch{
   for(const o of Object.values(this.chunks)){
    const mat=(this.materiales??mats)[o.m]
    if(!mat)throw Error(o.m)
-   const dejaNormal=!this.compactar||o.m==='baldosaT'||Batch.suelosNormales.has(o.m)||!!mat.userData?.normalesSuelo
+   const suelo=o.m==='baldosaT'||Batch.suelosNormales.has(o.m)||!!mat.userData?.normalesSuelo,dejaNormal=!this.compactar||suelo
    // Los suelos no: sus normales se vuelven a calcular por vértice sobre el relieve.
-   if(!dejaNormal&&o.pos.array)yield* Batch.unir(o)
+   if(this.soldar&&!suelo&&o.pos.array)yield* Batch.unir(o)
    const g=new T.BufferGeometry(),nv=o.pos.length/3,Tipo=nv>65535?Uint32Array:Uint16Array
    for(const [k,attr,s] of [['position','pos',3],['color','c',3],['normal','n',3],['uv','u',2],['index','i',1]]){
     const a=o[attr]

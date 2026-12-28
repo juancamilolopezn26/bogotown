@@ -80,4 +80,4 @@ for x,z,h,n in trees:
  if a-r<0 or b-r<0 or a+r>=1536 or b+r>=1536:continue
  j,k=np.ogrid[-r:r+1,-r:r+1]
  oc[b-r:b+r+1,a-r:a+r+1]*=1-.39*np.exp(-5*(j*j+k*k)/(r*r+.1))
-Image.fromarray(np.uint8(np.clip(oc,.19,1)*255)).save('dist/ao.png')
+Image.fromarray(np.uint8(np.clip(oc,.19,1)*255)).convert('RGB').save('dist/ao.webp',quality=95,method=6)

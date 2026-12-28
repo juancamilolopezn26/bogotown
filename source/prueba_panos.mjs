@@ -38,6 +38,14 @@ function verificarParaderos15(T,scene,mats){
   assert.equal(ray.intersectObjects(objetos,false).length,0,'Paso libre tras el paradero, z='+z)
  }
 }
+// Una coordenada de textura sin valor pinta el muro con NaN: sale negro y el
+// resplandor lo rodea de una luz blanca enorme, sobre todo de noche.
+function verificarTextura(scene){
+ for(const o of scene.children){
+  const uv=o.isMesh&&o.geometry.attributes.uv
+  if(uv)assert.ok(uv.array.every(Number.isFinite),'Coordenada de textura sin valor en '+(o.material.name||o.material.type))
+ }
+}
 // Three prueba el rayo contra cada triángulo de la malla. Aquí se parte en grupos seguidos con su caja
 // y sólo se le pasan los que el rayo cruza: los impactos son los mismos.
 const GRUPO=96
@@ -96,6 +104,7 @@ async function preparar(){
   fetch('ciudad/nucleo.json').then(r=>r.json()),cargarRelieve()])
  data[0]=data[0].filter(([id])=>ids.includes(id))
  build(data)
+ verificarTextura(scene)
  verificarParaderos15(T,scene,mats)
  for(const o of scene.children)asentar(o)
  const [f,m,c]=await Promise.all(['-1_-2','balcony93-m','balcony93-c'].map(async nombre=>

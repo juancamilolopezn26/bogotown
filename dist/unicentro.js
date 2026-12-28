@@ -46,17 +46,19 @@ function lados(q){
  const p=area(q)>0?q:[...q].reverse()
  return p.map((a,i)=>eje(a,p[(i+1)%p.length])).filter(e=>e.l>.12)
 }
-function dentro(q,[x,z]){
+// Al abrir el archivo se prueban unos dos mil cajones con estas dos: sin desarmar arreglos, que en frío es lo más lento.
+function dentro(q,p){
+ const x=p[0],z=p[1]
  let esta=false
  for(let i=0,j=q.length-1;i<q.length;j=i++){
-  const [a,b]=q[i],[c,d]=q[j]
-  if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)esta=!esta
+  const a=q[i],c=q[j],b=a[1],d=c[1]
+  if((b>z)!==(d>z)&&x<(c[0]-a[0])*(z-b)/(d-b)+a[0])esta=!esta
  }
  return esta
 }
-function distanciaEje(e,[x,z]){
- const d=min(e.l,max(0,(x-e.a[0])*e.x+(z-e.a[1])*e.z))
- return dist([x,z],punto(e,d))
+function distanciaEje(e,p){
+ const x=p[0],z=p[1],a=e.a,d=min(e.l,max(0,(x-a[0])*e.x+(z-a[1])*e.z))
+ return hypot(x-(a[0]+e.x*d),z-(a[1]+e.z*d))
 }
 function utiles(b,altura,T,n){
  const vertice=([x,z],y)=>[x,y-altura(x,z),z]
@@ -409,12 +411,13 @@ const carrilesInternos=[
  [[-76.5,-3166],[-40.7,-3089.8]],[[-85.2,-3143.8],[-56.5,-3082.8]],
  [[-50.7,-3068.3],[-23.4,-3009.6]],...porterias.map(f=>[media(f.a,f.b),f.c]),
 ].map(p=>eje(...p))
-const plazasPorCelda=new Map()
+const plazasPorCelda=new Map(),cruceInterno=[-220.5,-3002.1]
 for(const [zona,{p,a,b,filas}] of estacionamientos.entries()){
  const e=eje(a,b)
+ const estorba=q=>!dentro(p,q)||dist(q,cruceInterno)<15||carrilesInternos.some(c=>distanciaEje(c,q)<3.45)
  for(const [fila,v] of filas.entries())for(const d of [-4.65,4.65])for(let u=0;u<e.l-2.55;u+=2.55){
-  const vertices=[punto(e,u,v),punto(e,u+2.55,v),punto(e,u,v+d),punto(e,u+2.55,v+d)]
-  if(vertices.some(q=>dist(q,[-220.5,-3002.1])<15||!dentro(p,q)||carrilesInternos.some(c=>distanciaEje(c,q)<3.45)))continue
+  // Una esquina a la vez: casi todos los que sobran caen por la primera.
+  if(estorba(punto(e,u,v))||estorba(punto(e,u+2.55,v))||estorba(punto(e,u,v+d))||estorba(punto(e,u+2.55,v+d)))continue
   registrar(plazasPorCelda,celda(punto(e,u+1.27,v+d/2)),{e,u,v,d,zona,fila})
  }
 }

@@ -9,7 +9,7 @@ import {aireSimpleGLSL,luzAire} from './atmosfera.js'
 import {esMovil} from './moviles.js'
 import {luzReflejo} from './luzDelDia.js'
 import {lejana,uniformsLejana,solLejanoGLSL} from './sombraLejana.js'
-import {soltarAlSubir,desplegar} from './soltar.js'
+import {soltarAlSubir,desplegar,vidrioMedido} from './soltar.js'
 import {cota} from './soloProfundidad.js'
 import {brillo} from './brillo.js'
 
@@ -272,6 +272,7 @@ export function entorno(T,scene,copia,camera,mats,planos,ligero,multiple=false,r
    // Usar los límites de la malla de vidrio. El suelo suele extender la
    // caja de toda la tesela 256 m, aunque las ventanas cubran sólo un lado.
    planos.agregar(o,g.boundingBox.clone().applyMatrix4(o.matrixWorld))
+   vidrioMedido(g)
    hojas.push(o)
   })
   if(hojas.length)fachadas.set(raiz,hojas)
@@ -543,7 +544,9 @@ export function entorno(T,scene,copia,camera,mats,planos,ligero,multiple=false,r
   // con varios MiB de una vez. Sus atributos suben por tramos en la cola
   // de fondo, sin retrasar la cuadra; la copia entra al espejo al estar lista.
   // Nadie vuelve a leerla: no queda otra copia en JavaScript. Si se pierden los gráficos se rehace desde la escena (restaurar).
-  for(const m of mallas){soltarAlSubir(T,m.geometry);scene.userData.encolarSubida?.(null,m.geometry)}
+  // En celular, con la pantalla de carga puesta van de una vez a su búfer: en la cola quedaban dos veces en la GPU en el primer cuadro.
+  // El lote ya tiene su esfera: su geometría la comparte, en vez de volver a medir todos los vértices.
+  for(const m of mallas){if(m.boundingSphere)m.geometry.boundingSphere??=m.boundingSphere;soltarAlSubir(T,m.geometry);if(!scene.userData.entregarGeometria?.(m.geometry))scene.userData.encolarSubida?.(null,m.geometry)}
   return {mallas,simples,envios}
  }
  // Preparar la nueva copia dentro del presupuesto de generación de la

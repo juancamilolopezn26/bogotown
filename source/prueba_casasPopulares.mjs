@@ -49,6 +49,14 @@ try{
  }
  assert.ok(total>500)
  assert.ok(tri/total<420,'Casa demasiado pesada: '+tri/total)
+ // Las muestras que se enlazan en la carga no quedan en mats y llevan lo que decide el programa: mapa, dos caras y recorte.
+ {
+  const {mats}=await cargar('render'),antes=Object.keys(mats).join(),[l,q]=(await casas.anticipoCasas(T,mats)).map(o=>o.material)
+  assert.equal(Object.keys(mats).join(),antes);assert.ok(l.map&&q.map&&l.vertexColors&&q.vertexColors)
+  assert.deepEqual([l.side,q.side,l.alphaTest,q.alphaTest],[T.DoubleSide,T.DoubleSide,.45,0])
+  casas.materialesFamilia(T,mats);const real=mats['pielPopular-media']??mats.pielPopular
+  assert.equal(real.customProgramCacheKey().split('-')[0],q.customProgramCacheKey().split('-')[0])
+ }
  console.log('Casas populares',{total,trianguloPorCasa:Math.round(tri/total)})
 }finally{await limpiar?.()}
 process.exit(0)

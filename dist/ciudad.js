@@ -16,7 +16,7 @@ import {parque,ajustarArbolesParque} from './parque.js'
 import {dibujarParques} from './parques.js'
 import {T,Batch,scene,mats,mobile,renderer} from './render.js'
 import {llegada,cuadro as pausa} from './turnos.js'
-import {devolverMalla,empacar,soltarMalla,plegarAlSubir} from './soltar.js'
+import {devolverMalla,empacar,soltarMalla,plegarAlSubir,vaciarLienzo} from './soltar.js'
 import {telefono} from './telefono.js'
 import {descomprimir} from './chico.js'
 import {sectoresNorte} from './extensionNorte.js'
@@ -1377,8 +1377,9 @@ function* asentarSector(g,recalcular){
 }
 // Ajustar los avisos antes de subirlos a la GPU. No modificar texturas
 // compartidas ni mapas de datos. Los letreros cercanos conservan su resolución.
-function* ajustarAvisos(locales,n,preparar){
+function* ajustarAvisos(locales,n,preparar,repinta){
  const limite=n?32768:8192
+ if(repinta)for(const m of Object.values(locales))for(const k of ['map','emissiveMap'])if(m[k])m[k].userData.repinta=true
  for(const m of Object.values(locales)){
   const mapa=m.map
   if(!mapa)continue
@@ -1389,6 +1390,7 @@ function* ajustarAvisos(locales,n,preparar){
   copia.width=Math.max(1,Math.round(c.width*escala))
   copia.height=Math.max(1,Math.round(c.height*escala))
   copia.getContext('2d').drawImage(c,0,0,copia.width,copia.height)
+  if(telefono&&!repinta)vaciarLienzo(c)
   mapa.image=copia
   preparar?.(mapa)
   yield
@@ -1514,7 +1516,7 @@ function* construir(t,d,n,locales,g,prepararProgramas,cortar,calle,catalogo){
    for(const m of Object.values(locales)){m.map?.dispose();m.dispose()}
   }
   yield* calle.detalle({b:fotos?fotos.fueraDe(b):b,t,d:dCalle,n,altura,T,mats:locales})
-  yield* ajustarAvisos(locales,n,prepararProgramas?.aviso)
+  yield* ajustarAvisos(locales,n,prepararProgramas?.aviso,t.repinta)
  }
  if(b.terminar)yield* b.terminar()
  else b.finish()
@@ -1556,7 +1558,12 @@ function* construir(t,d,n,locales,g,prepararProgramas,cortar,calle,catalogo){
   yield* scene.userData.prepararEspejo(g,d?new T.Vector3(d.x,altura(d.x,d.z)+2,d.z):undefined)
  }
  if(telefono)g.userData.sinCopias=true
- if(telefono)for(const o of g.children)if(o.isMesh&&!o.isInstancedMesh&&!o.userData.geometriaCompartida){yield* empacar(T,o);soltarMalla(T,o)}
+ if(telefono)for(const o of g.children)if(o.isMesh&&!o.isInstancedMesh&&!o.userData.geometriaCompartida){
+  const propia=Batch.grupoDe?.get(o)===g
+  yield* empacar(T,o,4096,propia);soltarMalla(T,o,propia,scene.userData.recortePorTramos)
+  // Con la pantalla de carga puesta, derecho a su búfer definitivo: por tramos quedaba dos veces en la GPU hasta el primer cuadro.
+  if(propia&&o.geometry.attributes.position.count>2048)scene.userData.entregarGeometria?.(o.geometry)
+ }
  // En computador, después de que la copia de los espejos leyó: subir y plegar por turnos.
  if(!telefono)for(const o of g.children)if(o.isMesh&&!o.isInstancedMesh&&!o.userData.geometriaCompartida&&Batch.grupoDe?.get(o)===g)plegarAlSubir(T,o)
  // Subir los atributos por tramos dentro de los turnos de la cuadra. Al
@@ -2012,7 +2019,7 @@ export function sectores(prepararProgramas,cortar,medir,calles){
    if(presupuesto>0&&abierto&&performance.now()-now>=presupuesto*.65)return
    const g=new T.Group()
    medir?.('construcción',t.id,t.n)
-   t.destino=destino
+   t.destino=destino;t.repinta=calles?.repinta?.(t.id)
    if(sinEspejo)espejada.set(t.id,now+20000)
    tarea={g,t,d,q,base,provisional,catalogo,aPie:movimiento&&!movimiento.seat,pasos:construir(t,d,t.n,locales,g,prepararProgramas,cortar,calles?.modelo(t.id),catalogo)}
    return turno(x,z,now,presupuesto)

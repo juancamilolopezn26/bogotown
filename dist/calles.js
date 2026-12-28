@@ -15,7 +15,10 @@ registrar(85,'-2_3 -2_4 -1_3 -1_4 0_4 1_3 1_4 2_3 2_4 3_4 4_4 5_4',()=>import('.
 registrar(72,'0_9 1_9 1_10 2_9 2_10 3_9 3_10 4_10',()=>import('./calle72.js'))
 registrar(116,'-4_-8 -3_-9 -3_-8 -2_-9 -2_-8 -1_-9 -1_-8 0_-9 1_-9 2_-10 2_-9 3_-10 3_-9 4_-10 4_-9 5_-10',()=>import('./calle116.js'))
 
+// En estos corredores hay avisos con un logo que se baja aparte: el lienzo se vuelve a pintar cuando llega.
+const REPINTAN=new Set([94,100,116])
 export const calles={
+ repinta(id){return REPINTAN.has(indice.get(id)?.numero)},
  preparar(id){
   const c=indice.get(id)
   if(!c||c.mod)return

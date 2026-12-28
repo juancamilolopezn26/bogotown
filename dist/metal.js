@@ -4,6 +4,8 @@ import {ShaderChunk} from './three.module.min.js'
 
 // Phong con envMap ya entrega la posición en el mundo, incluso en vehículos.
 // Las tintas y la transparencia propias de cada vitrina se aplican después.
+// respaldo: paños laminados sobre un fondo casi negro (la insignia del Andino), que delata el color de su vértice. Va en el código
+// común para que ese cristal no estrene otro programa: enlazarlo en marcha detenía 300 ms un celular.
 const mezcla=`
 #ifdef USE_ENVMAP
  {
@@ -22,6 +24,9 @@ const mezcla=`
   #else
   float peso=mix(reflectivity,.94,pow(borde,5.)*smoothstep(.05,.19,reflectivity));
   outgoingLight=mix(outgoingLight,entorno,specularStrength*peso);
+  #endif
+  #if defined(ENVMAP_BLENDING_MULTIPLY)&&defined(USE_COLOR)
+  if(vColor.r<respaldo)outgoingLight*=.26;
   #endif
  }
 #endif
@@ -52,7 +57,8 @@ export function reflejar(material,sonda,barniz=false,propio=false){
  material.onBeforeCompile=function(shader,renderer){
   previo.call(this,shader,renderer)
   conectar(shader,sonda,propio)
-  shader.fragmentShader=(barniz?'#define BARNIZ_AUTO\n':'')+caminoReflejo(propio)+vidrioGLSL+'\n'+shader.fragmentShader.replace('#include <envmap_fragment>',mezcla)
+  shader.uniforms.respaldo={value:material.userData.respaldo??0}
+  shader.fragmentShader=(barniz?'#define BARNIZ_AUTO\n':'')+caminoReflejo(propio)+'uniform float respaldo;\n'+vidrioGLSL+'\n'+shader.fragmentShader.replace('#include <envmap_fragment>',mezcla)
   if(brillo.activo)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_phong_pars_fragment>',fong())
  }
  return material

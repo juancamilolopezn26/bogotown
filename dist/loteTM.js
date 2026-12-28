@@ -1,3 +1,4 @@
+import {soltarDatos} from './soltar.js'
 // Las piezas estáticas de cada nivel comparten una sola geometría indexada.
 // Las UV son opcionales. Para calcomanías se pasan cuatro puntos empezando
 // por la esquina inferior izquierda, en el orden de lectura de la cara.
@@ -103,6 +104,7 @@ export function acabadoBus(T,g){
   lamina.wrapS=T.RepeatWrapping;lamina.anisotropy=4
   lamina.magFilter=T.LinearFilter;lamina.minFilter=T.LinearMipmapLinearFilter
   lamina.generateMipmaps=true;lamina.needsUpdate=true
+  soltarDatos(lamina)
  }
  if(!g.attributes.uv){
   const p=g.attributes.position,uv=new Float32Array(p.count*2)
