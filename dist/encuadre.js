@@ -59,7 +59,9 @@ function* limites(g,bloquesPorTurno){
  preparadas.set(g,datos)
  return datos
 }
-export function* desglosar(T,g,bloquesPorTurno=64){
+// `justo` (celular): el índice recortado nace del tamaño de lo que se ve y crece si hace falta. Entero, cada malla grande tenía otra
+// copia completa de su índice en JavaScript y otra en la GPU.
+export function* desglosar(T,g,bloquesPorTurno=64,justo=false){
  const {idx,cajas,grandes,cantidad}=yield* limites(g,bloquesPorTurno)
  // Una máscara por grupo. Comparar también las entradas y salidas
  // completas sin comprobar otra vez los 16 bloques interiores.
@@ -101,14 +103,20 @@ export function* desglosar(T,g,bloquesPorTurno=64){
   if(!n)return null
   // Evitar tocar el búfer si la malla cabe casi entera en el campo de visión.
   if(n*10>=cantidad*9)return g
-  if(!parcial){
-   parcial=new T.BufferGeometry()
+  if(!parcial||parcial.index.array.length<Math.min(n*paso,indice.length)){
+   if(parcial){
+    // La misma geometría con otro índice: hay quien la tiene anotada. Soltarla retira de la GPU sólo el índice chico.
+    parcial.attributes={};parcial.dispose();parcial.setDrawRange(0,Infinity)
+   }else{
+    parcial=new T.BufferGeometry()
+    g.addEventListener('dispose',liberar)
+   }
    parcial.attributes=g.attributes
    parcial.boundingBox=g.boundingBox
    parcial.boundingSphere=g.boundingSphere
    // Largo par: ver el redondeo del tramo que se sube, más abajo.
-   parcial.setIndex(new T.BufferAttribute(new indice.constructor(indice.length+(indice.length&1)),1).setUsage(T.DynamicDrawUsage))
-   g.addEventListener('dispose',liberar)
+   const largo=justo?Math.min(indice.length,Math.ceil(n*1.4+8)*paso):indice.length
+   parcial.setIndex(new T.BufferAttribute(new indice.constructor(largo+(largo&1)),1).setUsage(T.DynamicDrawUsage))
    desde=prefijo=0
   }
   if(desde<cantidad){
@@ -146,10 +154,45 @@ export function* desglosar(T,g,bloquesPorTurno=64){
  return recortar
 }
 
-export function encuadre(T,scene,camera,movil=false,escritorio=false,enVuelo=null){
- const frustum=new T.Frustum(),vp=new T.Matrix4(),grupos=new Map(),ocultos=[],cambios=[]
+// En celular no hace falta otro índice: la tarjeta dibuja de una llamada varios tramos del original (WEBGL_multi_draw), y Three los lee
+// de `tramosVista` (source/parchar_three.mjs). Mismos triángulos y mismo orden, sin copiar ni subir índices al girar. Cada tramo es un
+// dibujo más por dentro, así que dos que se separan por uno o dos bloques van juntos: esos bloques quedan fuera de la vista.
+const hueco=2
+export function* desglosarTramos(T,g,bloquesPorTurno=64){
+ const {idx,cajas,grandes,cantidad}=yield* limites(g,bloquesPorTurno)
+ // Sin retener el arreglo del índice: ya en la tarjeta, nadie más lo lee.
+ const bytes=idx.array.BYTES_PER_ELEMENT,sobra=cantidad*paso-idx.count,tope=Math.ceil(cantidad/(hueco+2))+1
+ const lista={inicios:new Int32Array(tope),cuentas:new Int32Array(tope),n:0}
+ return function recortar(vista,sol){
+  const {inicios,cuentas}=lista
+  let vistos=0,n=0,ultimo=-1-hueco
+  for(let j=0,k=0;j<cantidad;j+=grupo,k+=6){
+   const fin=Math.min(j+grupo,cantidad),camara=planosPendientes(grandes,k,vista),sombra=sol&&camara!==0?planosPendientes(grandes,k,sol):-1
+   if(camara===0||sombra===0){
+    if(j-ultimo<=hueco)cuentas[n-1]+=(fin-ultimo)*paso
+    else{inicios[n]=j*paso*bytes;cuentas[n++]=(fin-j)*paso}
+    ultimo=fin;vistos+=fin-j
+   }else if(camara>=0||sombra>=0)for(let i=j;i<fin;i++)if(dentro(cajas,i*6,vista,camara)||dentro(cajas,i*6,sol,sombra)){
+    if(i-ultimo<=hueco)cuentas[n-1]+=(i+1-ultimo)*paso
+    else{inicios[n]=i*paso*bytes;cuentas[n++]=paso}
+    ultimo=i+1;vistos++
+   }
+  }
+  if(!vistos)return null
+  if(vistos*10>=cantidad*9)return g
+  // El último bloque puede ir incompleto.
+  if(ultimo===cantidad)cuentas[n-1]-=sobra
+  lista.n=n
+  return lista
+ }
+}
+
+export function encuadre(T,scene,camera,movil=false,escritorio=false,enVuelo=null,porTramos=false){
+ const frustum=new T.Frustum(),vp=new T.Matrix4(),grupos=new Map(),ocultos=[],cambios=[],recortados=[],desglose=porTramos?desglosarTramos:desglosar
  const anterior=new T.Matrix4(),local=new T.Frustum(),matriz=new T.Matrix4()
  let revision=0
+ // Lo leen subidas.js y ciudad.js: con tramos el índice original se dibuja siempre, y ya subido nadie lo vuelve a recortar.
+ if(porTramos)scene.userData.recortePorTramos=true
  // Escuchar al objeto. Three r178 reutiliza el evento childremoved
  // si al liberar un sector también se quita su copia en el espejo.
  function retirar(){
@@ -203,7 +246,7 @@ export function encuadre(T,scene,camera,movil=false,escritorio=false,enVuelo=nul
  // golpe. Calcular sus cajas por turnos antes de activar la cuadra.
  if(movil)scene.userData.prepararEncuadre=function*(sector){
   for(const o of sector.children)if(o.isMesh&&acotable(o.geometry)){
-   preparados.set(o,yield* desglosar(T,o.geometry))
+   preparados.set(o,yield* desglose(T,o.geometry,64,true))
    yield
   }
  }
@@ -277,7 +320,7 @@ export function encuadre(T,scene,camera,movil=false,escritorio=false,enVuelo=nul
       cola.add(item);item.resultado=item.g
      }else if(item.acotable){
       if(!item.recorte){
-       const pasos=desglosar(T,item.g)
+       const pasos=desglose(T,item.g,64,movil)
        let p
        do p=pasos.next();while(!p.done)
        item.recorte=p.value
@@ -286,6 +329,7 @@ export function encuadre(T,scene,camera,movil=false,escritorio=false,enVuelo=nul
      }else item.resultado=item.g
     }
     if(!item.resultado){ocultos.push(objeto);objeto.visible=false}
+    else if(item.resultado.inicios){recortados.push(objeto);objeto.tramosVista=item.resultado}
     else if(item.resultado!==item.g){cambios.push(item);objeto.geometry=item.resultado}
    }
   }
@@ -295,7 +339,8 @@ export function encuadre(T,scene,camera,movil=false,escritorio=false,enVuelo=nul
  function restaurar(){
   for(let i=0;i<ocultos.length;i++)ocultos[i].visible=true
   for(let i=0;i<cambios.length;i++)cambios[i].objeto.geometry=cambios[i].g
-  cambios.length=ocultos.length=0
+  for(let i=0;i<recortados.length;i++)recortados[i].tramosVista=null
+  cambios.length=ocultos.length=recortados.length=0
  }
  return {excluir,restaurar,adelantar}
 }

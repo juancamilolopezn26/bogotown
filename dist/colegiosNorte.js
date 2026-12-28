@@ -3,6 +3,7 @@
 // los de chapinero.py, con sus fachadas en colegiosChapinero.js. Edificios, canchas, pistas, patios de rutas, árboles, porterías y letreros.
 // El trazado sale de source/colegios/trazo.py; las rejas las dibuja cerramientos.js.
 import {borde,centro,desde,entre,herramientas,horario} from './nacional.js'
+import {tocadas} from './celdasDeLote.js'
 import {cancha,explanada} from './predioPolicia.js'
 import {tools} from './parquesSalitre.js'
 import {cupo} from './cupos.js'
@@ -18,18 +19,6 @@ export function dentro(r,x,z){
  let d=false
  for(let i=0,j=r.length-1;i<r.length;j=i++){const [a,b]=r[i],[c,e]=r[j];if((b>z)!==(e>z)&&x<(c-a)*(z-b)/(e-b)+a)d=!d}
  return d
-}
-// Suma a «celdas» las que pisa un lote, tanteando cada 8 m. Lo que cae en una que ya está no se vuelve a mirar.
-export function tocadas(r,X,Z,celdas){
- const x1=max(...X),z0=min(...Z),z1=max(...Z)
- for(let x=min(...X);x<=x1;x+=8){
-  let fila=NaN,id,esta
-  for(let z=z0;z<=z1;z+=8){
-   const j=floor((z+243)/256)
-   if(j!==fila){fila=j;id=celdaDe([x,z]);esta=celdas.has(id)}
-   if(!esta&&dentro(r,x,z)){celdas.add(id);esta=true}
-  }
- }
 }
 const aLinea=(p,l)=>{let m=Infinity;for(let i=1;i<l.length;i++){const [a,b]=l[i-1],u=l[i][0]-a,v=l[i][1]-b,t=max(0,min(1,((p[0]-a)*u+(p[1]-b)*v)/(u*u+v*v||1)));m=min(m,hypot(p[0]-a-u*t,p[1]-b-v*t))}return m}
 const cerrada=r=>[...r,r[0]]
@@ -78,8 +67,7 @@ const celdasColegios=new Set()
 for(const {lindero:r,puertas=[]} of colegios){
  // Una portería en el borde de la celda también despeja los árboles de la vecina.
  for(const [x,z] of puertas)for(const u of [-6,6])for(const v of [-6,6])celdasColegios.add(celdaDe([x+u,z+v]))
- const X=r.map(p=>p[0]),Z=r.map(p=>p[1])
- tocadas(r,X,Z,celdasColegios)
+ tocadas(r,celdasColegios)
 }
 // Una cancha o un edificio se asoma a la celda vecina, que puede ser de otra página del relieve. En el borde
 // norte del mapa la página de más allá no existe: ahí basta la propia.

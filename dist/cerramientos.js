@@ -150,6 +150,8 @@ function prepararCerca(){
   // Su sombra sería la del paño lleno. La proyectan zócalo, seto, muros y columnas.
   m.userData.sinSombra=true
   r.renderer?.initTexture?.(pintura)
+  // En celular, enlazar ya sus dos programas: la primera reja puede tardar varias cuadras en aparecer.
+  r.scene?.userData.anticiparPrograma?.(new r.T.Mesh(new r.T.BufferGeometry(),m))
  })
 }
 

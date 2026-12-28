@@ -239,7 +239,9 @@ export function sombraLejana(T,renderer,scene,camera,mats){
    // A 40 cm por texel la ramita ya es un promedio de hoja y hueco.
    d=macizo.clone();d.map=m.map;d.alphaTest=m.alphaTest*.55
    recortados.set(m.map,d)
-   m.map.addEventListener('dispose',()=>{recortados.delete(m.map);d.dispose()})
+   // Al material le pueden haber puesto ya otra lámina cuando sueltan ésta.
+   const mapa=m.map
+   mapa.addEventListener('dispose',()=>{recortados.delete(mapa);d.dispose()})
   }
   return d
  }

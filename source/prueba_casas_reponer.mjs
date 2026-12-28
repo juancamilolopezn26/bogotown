@@ -16,43 +16,47 @@ globalThis.OffscreenCanvas=class{getContext(){return {drawImage(){},getImageData
 globalThis.fetch=async u=>{pedidos.push(u);if(!hayRed)throw Error('sin red');return new Response(await readFile(new URL(u.split('?')[0],dist)))}
 globalThis.agregar=(k,_,o)=>mats[k]=new T.MeshPhongMaterial(o)
 const {setTimeout:esperar,warn}={setTimeout:globalThis.setTimeout,warn:console.warn},un=ms=>new Promise(r=>esperar(r,ms))
+// Con el equipo ocupado una lectura tarda más: se espera a que llegue el estado, con un tope, en vez de mirar a los N milisegundos.
+const hasta=async(cond,ms=5000)=>{const fin=Date.now()+ms;while(!cond()&&Date.now()<fin)await un(2);return cond()}
 try{
- const fuente=(await readFile(new URL('casasPopulares.js',dist),'utf8')).replace("({addMat}=await import('./render.js'));({calle}=await import('./casasCalle.js'))",'addMat=globalThis.agregar').replaceAll("'./","'"+dist)
+ const fuente=(await readFile(new URL('casasPopulares.js',dist),'utf8')).replace("({addMat,scene:escena}=await import('./render.js'));({calle}=await import('./casasCalle.js'))",'addMat=globalThis.agregar').replaceAll("'./","'"+dist)
  const archivo=join(tmp,'casas.mjs');await writeFile(archivo,fuente)
  const casas=await import(pathToFileURL(archivo)),id='-25_57'
  await casas.prepararCelda(id);casas.materialesFamilia(T,mats)
  const t=mats.carpinteria.map,s={uniforms:{},fragmentShader:''};mats.pielPopular.onBeforeCompile(s,{})
  const p=s.uniforms.pieles.value,puestas=()=>[t.version>0&&t.image.width>0,p.version>0&&p.image.data?.length>0]
+ const todas=[mats.carpinteria.map,mats['carpinteria-calle'].map,p],vivas=()=>todas.filter(x=>x.version>0&&(x===p?p.image.data?.length>0:x.image.width>0)).length
  assert.deepEqual(puestas(),[true,true])
  t.onUpdate(t);p.onUpdate(p);assert.equal(t.image.width,0,'subidas, se sueltan')
  // Desde aquí las citas se anotan en vez de esperar de verdad.
  globalThis.setTimeout=(f,ms)=>{if(ms<1000)return esperar(f,ms);citas.push([f,ms]);return citas.length};console.warn=()=>{}
  hayRed=false;pedidos.length=0
- lienzo.dispatchEvent(new Event('webglcontextrestored'));await un(20)
+ lienzo.dispatchEvent(new Event('webglcontextrestored'))
+ assert(await hasta(()=>citas.length>=1),'sin red falla una y espera: no se piden todas')
  assert.deepEqual(puestas(),[false,false]);assert.equal(t.version,0,'no se sube una imagen ya soltada')
  assert.equal(pedidos.length,1,'sin red falla una y espera: no se piden todas');assert.deepEqual(citas.map(c=>c[1]),[5000])
- for(const ms of [15000,45000,60000,60000]){citas.at(-1)[0]();await un(5);assert.equal(citas.at(-1)[1],ms)}
+ for(const ms of [15000,45000,60000,60000]){const n=citas.length;citas.at(-1)[0]();assert(await hasta(()=>citas.length>n),'reprograma a '+ms);assert.equal(citas.at(-1)[1],ms)}
  assert.equal(pedidos.length,5)
  // Vuelve la red: se reponen todas, una vez cada una.
- hayRed=true;pedidos.length=0;red.dispatchEvent(new Event('online'));await un(60)
+ hayRed=true;pedidos.length=0;red.dispatchEvent(new Event('online'))
+ assert(await hasta(()=>vivas()===3),'las tres vuelven con la red')
  assert.deepEqual(puestas(),[true,true]);assert.equal(new Set(pedidos).size,pedidos.length)
  const n=pedidos.length;red.dispatchEvent(new Event('online'));await un(20);assert.equal(pedidos.length,n,'sin nada pendiente no pide')
  // Una falla del servidor sin cambio de red: la cita la repone.
  t.onUpdate(t);p.onUpdate(p);hayRed=false;citas.length=0
- lienzo.dispatchEvent(new Event('webglcontextrestored'));await un(20);hayRed=true;citas.at(-1)[0]();await un(60)
- assert.deepEqual(puestas(),[true,true])
+ lienzo.dispatchEvent(new Event('webglcontextrestored'));assert(await hasta(()=>citas.length>=1),'restaura y espera')
+ hayRed=true;citas.at(-1)[0]();assert(await hasta(()=>vivas()===3),'la cita las repone')
  // Uno que falla siempre (un archivo roto en el servidor) no deja sin turno a los que van detrás.
- const todas=[mats.carpinteria.map,mats['carpinteria-calle'].map,p],vivas=()=>todas.filter(x=>x.version>0&&(x===p?p.image.data?.length>0:x.image.width>0)).length,pedir=globalThis.fetch
+ const pedir=globalThis.fetch
  for(const x of todas)x.onUpdate?.(x)
  let roto=null
  globalThis.fetch=async u=>{roto??=u;if(u===roto){pedidos.push(u);throw Error('404')}return pedir(u)}
  pedidos.length=citas.length=0
- lienzo.dispatchEvent(new Event('webglcontextrestored'));await un(30)
+ lienzo.dispatchEvent(new Event('webglcontextrestored'));assert(await hasta(()=>citas.length>=1),'el roto falla y espera')
  assert.equal(vivas(),0);assert.equal(pedidos.length,1)
- citas.at(-1)[0]();await un(80)
- assert.equal(vivas(),2,'los dos de atrás vuelven')
- const van=citas.length;pedidos.length=0;citas.at(-1)[0]();await un(20)
+ citas.at(-1)[0]();assert(await hasta(()=>vivas()>=2&&citas.length>=2),'los dos de atrás vuelven');assert.equal(vivas(),2)
+ const van=citas.length;pedidos.length=0;citas.at(-1)[0]();assert(await hasta(()=>citas.length>van),'insiste con el roto')
  assert.deepEqual(pedidos,[roto],'después sólo se insiste con el roto');assert.equal(citas.length,van+1);assert.equal(citas.at(-1)[1],15000)
- globalThis.fetch=pedir;citas.at(-1)[0]();await un(40);assert.equal(vivas(),3)
+ globalThis.fetch=pedir;citas.at(-1)[0]();assert(await hasta(()=>vivas()>=3),'vuelve el tercero');assert.equal(vivas(),3)
  console.log('Láminas y pieles de casas · se reponen al volver la red o en el siguiente intento, sin ráfagas')
 }finally{globalThis.setTimeout=esperar;console.warn=warn;await rm(tmp,{recursive:true,force:true})}

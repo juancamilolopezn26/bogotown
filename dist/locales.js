@@ -45,7 +45,7 @@ function* armarLocales(b,d,nivel){
   const c=document.createElement('canvas')
   c.width=w*columnas;c.height=h*alto
   const otro=c.getContext('2d',{willReadFrequently:true})
-  if(g)otro.drawImage(g.canvas,0,0)
+  if(g){otro.drawImage(g.canvas,0,0);g.canvas.width=0}
   g=otro
  }
  for(const [x,z,a,l,t,txt,subtipo=t] of datos){

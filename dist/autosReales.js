@@ -4,6 +4,7 @@
 // carro de ese modelo se acerca; mientras llega se sigue viendo el lejano.
 import {telefono} from './telefono.js'
 import {conPlazo} from './turnos.js'
+import {inflar} from './inflar.js'
 import * as T from './three.module.min.js'
 import {mergeGeometries} from './BufferGeometryUtils.js'
 import {agregarInterior,conInterior} from './interiorAuto.js'
@@ -60,8 +61,9 @@ async function leer(ruta,tipo){
   if(tipo==='arrayBuffer'&&datos.byteLength>=3){
    const b=new Uint8Array(datos,0,3)
    if(b[0]===31&&b[1]===139&&b[2]===8){
-    const flujo=new Blob([datos]).stream().pipeThrough(new DecompressionStream('gzip'))
-    return await new Response(flujo).arrayBuffer()
+    const abierto=await inflar(datos)
+    datos.transfer?.(0)
+    return abierto
    }
   }
   return datos

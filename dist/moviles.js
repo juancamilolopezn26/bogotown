@@ -154,6 +154,8 @@ export function moviles(T,scene,copia,mats,camera,renderer,destino){
   }
   return espera.length?espera:null
  }
+ // En celular la primera persona que pasaba frente a un vidrio enlazaba su programa en plena marcha: juego.js trae una de muestra.
+ if(scene.userData.anticiparPrograma)scene.userData.anticiparEnEspejo=malla=>{malla.material=materialCopia(malla.material);malla.receiveShadow=false;copia.fog??=scene.fog;pedirPrograma(malla)}
  function consultar(){
   if(!pendientes.size||!gpu.libre())return
   const p=pendientes.values().next().value

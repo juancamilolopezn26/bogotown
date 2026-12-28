@@ -85,7 +85,10 @@
 .fichaAtlas small{color:#bbd7dc;font-size:11px}
 .fichaAtlas button,.verMarca{border-radius:8px;background:#30535a;padding:9px;font-size:13px;font-weight:650}
 .fichaAtlas button:nth-of-type(2){background:#76ead1;color:#0a292e}
-.fichaAtlas button:last-child{background:transparent;padding:4px;font-size:19px}
+.fichaAtlas>button:last-child{background:transparent;padding:4px;font-size:19px}
+.fichaAtlas.preguntando{flex-wrap:wrap}
+.fichaAtlas .duda{display:flex;gap:6px;flex:1 0 100%}
+.duda button{flex:1}
 :where(body:not(.mando)) .fichaAtlas button:hover,:where(body:not(.mando)) .verMarca:hover{filter:brightness(1.14)}
 .verMarca{max-width:100%;margin-top:7px;color:#76ead1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 :where(body:not(.mando)) #mini:hover{border-color:#76ead1}

@@ -14,6 +14,7 @@ import {puntoMini} from './personajes.js'
 import {arsenal,pesos} from './arsenal.js'
 import {segun} from './leyendas.js'
 import {tr} from './idioma.js'
+import {tactil} from './telefono.js'
 const {abs,atan2,cos,floor,hypot,max,min,round,sin,sqrt}=Math
 const dif=(a,b)=>atan2(sin(a-b),cos(a-b)),limitar=(x,a,b)=>min(b,max(a,x))
 const CLAVE='bogotown.troncal',COLOR='#ffc93c',AMARILLO=0xffc93c,VERDE=0x4cd964
@@ -26,7 +27,6 @@ export function conductorTM(ctx){
  try{registro=JSON.parse(localStorage.getItem(CLAVE))||{}}catch{}
  const total={turnos:registro.turnos|0,paradas:registro.paradas|0,pasajeros:registro.pasajeros|0,ganado:registro.ganado||0,defendidos:registro.defendidos|0,mejor:registro.mejor|0}
  const guardar=()=>{try{localStorage.setItem(CLAVE,JSON.stringify(total))}catch{}}
- const tactil=!!globalThis.matchMedia?.('(pointer:coarse)').matches
  const marca=marcaTM({T,scene}),panel=panelTM({hud,opcion:n=>opcion(n)})
  // s: el turno en curso. fase: ruta | arrimo | puertas | cierre
  let s=null,resumen=0,pendiente=null,pintado=0,cercana=null,revisar=0

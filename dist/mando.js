@@ -23,6 +23,7 @@ function leyendaDe(cual){
  if(cual==='pausa')return menu()+linea('R',tr('Desplazar'))
  if(cual==='carga')return linea('A',tr('Elegir'))+linea('↕',tr('Mover'))
  if(cual==='teclado')return linea('A',tr('Elegir'))+linea('X',tr('Borrar'))+linea('Y',tr('Espacio'))+linea('Menu',tr('Aceptar'))+linea('B',tr('Cerrar'))
+ if(cual==='duda')return linea('A',tr('Viajar'))+linea('B',tr('Quedarme'))
  const foto=cual.startsWith('foto')
  return (foto?'':linea('L',tr('Mover'))+linea('RT LT',tr('Zoom')))+linea('A',tr('Elegir'))+linea('↕',tr('Destinos'))+
   linea('LB RB',tr('Vista'))+(foto?'':linea('L3',tr('Mi posición')))+

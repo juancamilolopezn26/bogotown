@@ -1,32 +1,53 @@
+import {telefono} from './telefono.js'
 // En celular la memoria manda: iOS cobra a la página lo que tiene en JavaScript más lo que tiene en la GPU, y la cierra al pasar
 // de su tope. Lo que ya subió a la GPU no se guarda otra vez. Si se pierden los gráficos, el celular vuelve a cargar
 // (graficos.js), porque ya no quedan copias para rehacerlos. En computador sólo se suelta lo que se puede rehacer: soltarAlSubir.
-// Los lienzos de los letreros se pintan una vez. Tras subirlos se deja de sostenerlos: si alguien piensa volver a pintar uno,
-// lo tiene agarrado y sigue vivo; si no, el navegador lo recoge.
+// Los lienzos de los letreros se pintan una vez y al subirlos sobran: se vacían ahí mismo. Esperando al recolector se juntaban más
+// de 100 MiB en la memoria de la GPU, justo en el pico de la carga. Los avisos que se vuelven a pintar cuando les llega su imagen
+// (calles.js) van marcados con `repinta`: de ésos sólo se deja de sostener el lienzo, y si alguien lo tiene agarrado sigue vivo.
+const porSubir=new WeakMap() // cuántas texturas de un mismo lienzo faltan por subir
 export function soltarLienzo(t){
  const fuente=t?.source,c=fuente?.data
  if(!c||!(globalThis.HTMLCanvasElement&&c instanceof HTMLCanvasElement||globalThis.OffscreenCanvas&&c instanceof OffscreenCanvas))return
- const hilo=new WeakRef(c),medidas={width:c.width,height:c.height,soltada:true}
- Object.defineProperty(fuente,'data',{configurable:true,enumerable:true,get:()=>hilo.deref()??medidas,
+ const medidas={width:c.width,height:c.height,soltada:true},faltan=(porSubir.get(c)??1)-1,hilo=t.userData.repinta?new WeakRef(c):null
+ porSubir.set(c,faltan)
+ if(!hilo&&!faltan)c.width=c.height=0
+ Object.defineProperty(fuente,'data',{configurable:true,enumerable:true,get:()=>hilo?.deref()??medidas,
   set(v){Object.defineProperty(fuente,'data',{configurable:true,enumerable:true,writable:true,value:v})}})
 }
+// Uno que se cambió por su copia reducida, si nadie más lo va a subir.
+export function vaciarLienzo(c){if((porSubir.get(c)??1)<2)c.width=c.height=0}
 // Una imagen que nadie vuelve a subir (ladrillo, asfalto, la lámina de una persona), al terminar de subirla. Quedan sus medidas; quien
 // la necesite otra vez la abre de nuevo (`lamina`, en modelosPersonas.js).
 export function soltarImagen(t){
  const c=t?.source?.data
  if(!c||!(globalThis.HTMLImageElement&&c instanceof HTMLImageElement||globalThis.ImageBitmap&&c instanceof ImageBitmap))return
  t.source.data={width:c.width,height:c.height,soltada:true}
- c.close?.()
+ // Un <img> sin dirección suelta ya sus píxeles abiertos; si no, esperan al recolector.
+ if(c.close)c.close();else c.removeAttribute?.('src')
 }
 export function soltarLienzos(T){
  // Three llama a onUpdate al terminar de subir. Sumarse sin quitarle el lugar a quien ya lo use.
  Object.defineProperty(T.Texture.prototype,'onUpdate',{configurable:true,
   get(){const f=this._alSubir;return f||this.isCanvasTexture?t=>{f?.(t);if(t===this)soltarLienzo(t)}:null},
   set(f){this._alSubir=f}})
+ // CanvasTexture se marca para subir al nacer: ahí se cuenta su lienzo.
+ const {set:marcar}=Object.getOwnPropertyDescriptor(T.Texture.prototype,'needsUpdate')
+ Object.defineProperty(T.CanvasTexture.prototype,'needsUpdate',{configurable:true,set(v){
+  const c=this.source.data
+  if(v===true&&!this.version&&c&&typeof c==='object')porSubir.set(c,(porSubir.get(c)??0)+1)
+  marcar.call(this,v)
+ }})
+}
+// Una textura de datos que se llena una sola vez: en celular, ya en la GPU, se devuelve su arreglo.
+export function soltarDatos(t){
+ if(telefono)t.onUpdate=()=>{const a=t.image.data;t.onUpdate=null;t.image.data=null;if(a)devolver(a)}
+ return t
 }
 // Cada vértice de una cuadra ocupaba 44 bytes. La normal cabe en 4 (8 en lo que refleja) y el color en 8: quedan 32 o 36.
-// Se hace por turnos, con la malla ya apoyada en el terreno y copiada para los espejos.
-export function* empacar(T,o,paso=4096){
+// Se hace por turnos, con la malla ya apoyada en el terreno y copiada para los espejos. `propia`: sus arreglos no los tiene nadie
+// más, así que los de decimales se devuelven en el acto: muertos se juntaban más de 100 MiB en el pico de la carga.
+export function* empacar(T,o,paso=4096,propia=false){
  const {normal,color}=o.geometry.attributes,refleja=!!(o.material?.envMap||o.material?.userData?.espejo)
  if(normal?.array instanceof Float32Array&&normal.itemSize===3&&!normal.isInterleavedBufferAttribute&&normal.count*3===normal.array.length){
   const a=normal.array,n=normal.count,tope=refleja?32767:127,b=new (refleja?Int16Array:Int8Array)(n*4)
@@ -36,6 +57,7 @@ export function* empacar(T,o,paso=4096){
    if(i%paso===paso-1)yield
   }
   o.geometry.setAttribute('normal',new T.BufferAttribute(b,4,true))
+  if(propia&&!normal.enUso)devolver(a)
  }
  if(color?.array instanceof Float32Array&&color.itemSize===3&&!color.isInterleavedBufferAttribute&&color.count*3===color.array.length){
   const a=color.array,n=color.count
@@ -51,6 +73,7 @@ export function* empacar(T,o,paso=4096){
    }
    // Tres datos por vértice con paso de cuatro: así sigue siendo un color sin transparencia.
    o.geometry.setAttribute('color',new T.InterleavedBufferAttribute(new T.InterleavedBuffer(b,4),3,0,true))
+   if(propia&&!color.enUso)devolver(a)
   }
  }
 }
@@ -126,12 +149,27 @@ export function devolverMalla(g){
   if(!f.alPedir&&!f.subido&&f.array.length)soltarArreglo.call(f)
  }
 }
-// planos.js mide los vidrios más tarde: de ésos se conservan posición, lámina e índice.
-export function soltarMalla(T,o){
- const g=o.geometry,vidrio=!!o.material?.userData?.espejo
+function anotarSubida(){this.arriba=true}
+// Los paños de este vidrio ya están medidos: su posición y su lámina tampoco se vuelven a leer.
+export function vidrioMedido(g){
+ for(const a of [g.attributes.position,g.attributes.uv]){
+  const f=a?.isInterleavedBufferAttribute?a.data:a
+  if(f?.onUploadCallback!==anotarSubida)continue
+  if(f.arriba)soltarArreglo.call(f)
+  else{f.sinCopia=true;f.onUpload(soltarArreglo)}
+ }
+}
+// planos.js mide los vidrios más tarde: de ésos se conservan posición, lámina e índice. De una malla `propia` cada arreglo se
+// devuelve apenas sube (subidas.js), sin esperar al recolector. El índice sólo si encuadre.js
+// dibuja por `tramos`; si no, lo sigue recortando.
+export function soltarMalla(T,o,propia=false,tramos=false){
+ const g=o.geometry,datos=o.material?.userData,vidrio=!!datos?.espejo&&!datos.soloEntorno
  for(const [k,a] of [...Object.entries(g.attributes),['index',g.index]]){
-  if(!a||vidrio&&k!=='normal'&&k!=='color')continue
+  if(!a)continue
   const fuente=a.isInterleavedBufferAttribute?a.data:a
-  if(fuente.usage===T.StaticDrawUsage)fuente.onUpload(vaciar)
+  if(vidrio&&k!=='normal'&&k!=='color'){if(propia&&k!=='index')fuente.onUpload(anotarSubida);continue}
+  if(fuente.usage!==T.StaticDrawUsage)continue
+  if(propia&&(k!=='index'||tramos)&&!fuente.enUso){fuente.sinCopia=true;fuente.onUpload(soltarArreglo)}
+  else fuente.onUpload(vaciar)
  }
 }

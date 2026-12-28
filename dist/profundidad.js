@@ -47,6 +47,8 @@ export function profundidadInvertida(T,renderer){
  const claros=(a,b)=>base(a,b)||a.z-b.z||a.id-b.id
  const previa=new T.Matrix4()
  return function pintar(camera,dibujar){
+  // Con los gráficos perdidos three no dibuja, y pedirle la extensión de profundidad es un error.
+  if(renderer.getContext?.()?.isContextLost?.())return dibujar()
   const e=camera.projectionMatrix.elements
   previa.copy(camera.projectionMatrix)
   // De z entre -w y w a z entre w y 0.

@@ -84,6 +84,8 @@ export function modeloAvioneta(T,mats){
   // El tablero se ve de frente: sin mipmaps, para no rehacerlos en cada lectura.
   tablero:()=>{
    vivo=tableroVivo();mapa=new T.CanvasTexture(vivo.lienzo);mapa.colorSpace=T.SRGBColorSpace;mapa.generateMipmaps=false;mapa.minFilter=T.LinearFilter
+   // Se vuelve a pintar en cada lectura: soltar.js no vacía su lienzo.
+   mapa.userData.repinta=true
    return new T.MeshBasicMaterial({map:mapa,color:0xd2d2d2})
   }
  }

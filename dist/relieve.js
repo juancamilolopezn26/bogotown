@@ -15,7 +15,8 @@ export async function binario(path,version){
  if(!b)throw Error('Falta '+path)
  const a=new Uint8Array(b)
  if(a[0]!==31||a[1]!==139)return b
- return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+ // En iPhone descomprimir también falla a veces («The I/O read operation failed») y sin relieve no se abre el juego.
+ return insistir(()=>new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),[200,1000])
 }
 async function matriz(path,w,h,escala){
  const d=new Int16Array(await binario(path))
