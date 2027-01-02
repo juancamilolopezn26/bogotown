@@ -12,7 +12,6 @@ import {CANCIONES,tocadiscos} from '../dist/musicaSalsoteca.js'
 import {bailarin,ESTILOS} from '../dist/baile.js'
 import {tr} from '../dist/idioma.js'
 import {arsenal,pesos} from '../dist/arsenal.js'
-import {visita,atender,volverAlAnden} from '../dist/visita.js'
 import {PISTA} from '../dist/interiorSalsoteca.js'
 import ingles from '../dist/ingles.js'
 
@@ -23,6 +22,7 @@ const {T,mats,scene,construirSector,cargar:cargarModulo,limpiar}=await preparar(
 const modulo=(nombre,deps,api)=>new Function(...Object.keys(deps),readFileSync(new URL(`../dist/${nombre}.js`,import.meta.url),'utf8')
  .replace(/^import .*$/gm,'').replace(/^export /gm,'').replace(/import\(/g,'importar(')+';return {'+api+'}')(...Object.values(deps))
 const importar=async()=>{throw Error('sin red')} // sin personas descargadas la pista funciona igual, solo vacía
+const {visita,atender,volverAlAnden,deZona}=modulo('ropa',{puntoMini(){},importar:()=>import('../dist/casaInterior.js')},'visita,atender,volverAlAnden,deZona')
 const gentePista=modulo('pistaSalsoteca',{bailarin,ESTILOS,reposo(){},PISTA,mobile:false,importar},'pista,OBSTACULOS')
 const espera=ms=>new Promise(r=>setTimeout(r,ms))
 try{
@@ -96,6 +96,18 @@ try{
  }
  console.log(`${Math.round(triangulos)} triángulos en ${g.children.length} mallas · cima vecina ${cima.toFixed(1)} m`)
  assert.ok(Number.isFinite(cima),'no hay edificios que comparar');assert.ok(cima<plano.sitio.sobre-3,`un edificio llega a ${cima}`)
+
+ // --- Se trae al acercarse, y si falla lo vuelve a intentar sin romper el juego ---
+ {
+  const aviso=console.warn;console.warn=()=>{}
+  const quien={x:5000,z:5000};let veces=0,pasos=0,falla=true
+  const q=deZona({x:302,z:796,nombre:'La Clave',tono:'#fff'},quien,async()=>{veces++;if(falla)throw Error('sin red');return {actualizar(){pasos++},usar:()=>true,cancelar(){},etiqueta:()=>'x',adentro:true,lugar:'y',ocupado:false}})
+  q.actualizar(.1);assert.equal(veces,0);assert.deepEqual([q.usar(),q.adentro,q.etiqueta(),q.puntos()[0].nombre],[false,false,null,'La Clave']);q.cancelar()
+  Object.assign(quien,{x:320,z:800});q.actualizar(.1);q.actualizar(.1);await espera(5);q.actualizar(.1);assert.equal(veces,1)
+  const reloj=performance.now.bind(performance);performance.now=()=>reloj()+20000;falla=false
+  q.actualizar(.1);await espera(5);q.actualizar(.1);performance.now=reloj
+  assert.deepEqual([veces,pasos,q.usar(),q.adentro,q.lugar],[2,1,true,true,'y']);console.warn=aviso
+ }
 
  // --- La visita ---
  const aviso=console.warn;console.warn=()=>{}

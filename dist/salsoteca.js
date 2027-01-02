@@ -2,11 +2,10 @@
 // puerta. Adentro se baila siguiendo la canción, se pide en la barra y el DJ
 // cambia de ritmo. El local está en interiorSalsoteca.js, las luces y la gente
 // en pistaSalsoteca.js y la cuenta del baile en retoBaile.js.
-import {puntoMini} from './personajes.js'
 import {arsenal,pesos} from './arsenal.js'
 import {tr} from './idioma.js'
 import {doble,glifo} from './leyendas.js'
-import {visita,atender,volverAlAnden} from './visita.js'
+import {visita,atender,volverAlAnden} from './ropa.js'
 import {CANCIONES,tocadiscos} from './musicaSalsoteca.js'
 import {reto} from './retoBaile.js'
 
@@ -234,8 +233,6 @@ export function salsoteca({hud,say,gente,liberar,alPagar,curar,vida,contexto,pal
   get lugar(){const q=local.plano;return q?q.nombre+' · '+q.piso:''},
   get ocupado(){return !!uso||local.cambiando},
   // Para las pruebas.
-  get baile(){return baile},get disco(){return disco},
-  mini(map,p,scale){if(Math.hypot(portero.x-p.x,portero.z-p.z)<600)puntoMini(map,p,portero.x,portero.z,scale,TONO)},
-  puntos:()=>[{x:portero.x,z:portero.z,nombre:'La Clave',color:TONO}]
+  get baile(){return baile},get disco(){return disco}
  }
 }

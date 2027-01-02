@@ -6,7 +6,6 @@ import {readFileSync} from 'node:fs'
 import {preparar} from './prueba_carga.mjs'
 import {interiorCasa} from '../dist/casaInterior.js'
 import ingles from '../dist/ingles.js'
-import {visita,atender,volverAlAnden} from '../dist/visita.js'
 import {tr} from '../dist/idioma.js'
 
 // Sin navegador, las láminas de casasPopulares.js se simulan.
@@ -66,6 +65,7 @@ try{
  // --- La visita, con la ropa real y un arsenal de prueba ---
  const cargar=(nombre,deps,api)=>{
   const js=readFileSync(new URL(`../dist/${nombre}.js`,import.meta.url),'utf8')
+   .replace("import('./casaInterior.js')",`import('${new URL('../dist/casaInterior.js',import.meta.url).href}')`)
    .replace(/^import .*$/gm,'').replace(/^export /gm,'')
   return new Function(...Object.keys(deps),js+';return {'+api+'}')(...Object.values(deps))
  }
@@ -80,8 +80,7 @@ try{
  }}
  const vendedores=[],gente={crear(q){const o={...q,g:new T.Group(),marca:{visible:true}};Object.defineProperty(o,'alHablar',{value:q.alHablar});o.g.position.set(q.x,8,q.z);vendedores.push(o);return o},abrir(d){this.abierto=d},soltar(){this.abierto=null}}
  let impedimento=null
- Object.assign(globalThis.document,{getElementById:()=>null})
- const {ropa}=cargar('ropa',{...prendas,visita,atender,volverAlAnden,arsenal,pesos,tr,document,doble:a=>a,glifo:a=>a,puntoMini(){}},'ropa')
+ const {ropa}=cargar('ropa',{...prendas,arsenal,pesos,tr,document,doble:a=>a,glifo:a=>a,puntoMini(){}},'ropa')
  const tienda=ropa({hud:{appendChild(){}},say(){},gente,vestir:id=>vestida=id,p,mundo:{...mundo,puede:()=>impedimento}})
  const panel=paneles.at(-1),nubia=vendedores.find(q=>q.tienda.id==='unilago'),ir=id=>{const q=plano.usos.find(q=>q.id===id);Object.assign(p,{x:x+q.u,z:z+q.v})}
  const entrar=async()=>{Object.assign(p,{x:112,z:1525,a:1});nubia.alHablar();for(let i=0;i<200&&(!tienda.adentro||tienda.ocupado);i++)await espera(20);assert.ok(tienda.adentro)}

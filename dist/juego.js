@@ -67,8 +67,7 @@ import {arsenal,pesos} from './arsenal.js'
 import {personajes,puntoMini} from './personajes.js'
 import {armeria} from './armeria.js'
 import {ropero,personaDe} from './ropero.js'
-import {ropa} from './ropa.js'
-import {salsoteca} from './salsoteca.js'
+import {ropa,deZona} from './ropa.js'
 import {casas,llegadaCasa,puertaVisita} from './casas.js'
 import {salud} from './salud.js'
 import {multijugador} from './multijugador.js'
@@ -658,7 +657,7 @@ const jugador=accion({T,scene,camera,p,contacto,altura,bloqueo:blocked,piso,say,
 const mundo={T,scene,mats,altura,piso,camera,renderer,jugador,invalidar:()=>suavizado.invalidar(),
  puede:()=>viajando||jugadorSalud.muerto?tr('Espera a llegar'):ley.estrellas?tr('Con la policía detrás no te dejan subir'):null}
 const vestuario=ropa({hud:$('#hud'),say,gente,liberar:()=>raton?.soltar(),vestir:id=>jugador.vestir(id),alComprar:()=>ruidos.compra(),p,mundo})
-const salsa=salsoteca({hud:$('#hud'),say,gente,liberar:()=>raton?.soltar(),alPagar:()=>ruidos.compra(),curar:n=>jugadorSalud.curar(n),vida:()=>jugadorSalud.vida,contexto:()=>puedeSonar()?ac:null,palanca:()=>joy,p,mundo})
+const salsa=deZona({x:302,z:796,nombre:'La Clave',tono:'#ff3d7a'},p,()=>import('./salsoteca.js').then(m=>m.salsoteca({hud:$('#hud'),say,gente,liberar:()=>raton?.soltar(),alPagar:()=>ruidos.compra(),curar:n=>jugadorSalud.curar(n),vida:()=>jugadorSalud.vida,contexto:()=>puedeSonar()?ac:null,palanca:()=>joy,p,mundo})))
 const hogar=casas({parqueo,hud:$('#hud'),say,gente,liberar:()=>raton?.soltar(),p,auto:()=>ultimoAuto,curar:n=>jugadorSalud.curar(n),alPagar:()=>ruidos.compra(),mundo})
 // Los locales con interior y las casas. local: el que se recorre (o la casa). enLocal: con un panel abierto o entrando.
 const locales=[vestuario,salsa,hogar]
