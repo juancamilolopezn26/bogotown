@@ -63,6 +63,12 @@ export function fabricaBus(T,mats={}) {
     }
     return placas.terminar()
   }
+  // El frente y los dos costados son las tres primeras calcas de identificacion().
+  function cambiarDestino(g,destino){
+    const {uv}=g.attributes,[a,b,c,d]=tablero(destino)
+    for(let k=0;k<12;k+=4){uv.setXY(k,a,b);uv.setXY(k+1,c,b);uv.setXY(k+2,c,d);uv.setXY(k+3,a,d)}
+    uv.needsUpdate=true
+  }
 
   function extremos(f,d,r,esFrente,z,vidrio,cerca) {
     const sentido=esFrente?-1:1
@@ -501,8 +507,13 @@ export function fabricaBus(T,mats={}) {
       cercaAnterior=cerca;pAnterior=apertura
       if(cambioNivel)vestir()
     }
+    // En la terminal el mismo bus sigue por otra ruta.
+    function rotular(texto){
+      destino=texto;cambiarDestino(placa.geometry,texto)
+      if(tablero&&nivel===2)tablero.material=salon.letrero(texto)
+    }
     animar(0,0)
-    return {grupo,animar,interior:elegirInterior,conductor,cuerpos:partes.map(p=>p.carro)}
+    return {grupo,animar,rotular,interior:elegirInterior,conductor,cuerpos:partes.map(p=>p.carro)}
   }
   crear.materiales=[barniz,cristal,fachada,interior,señal,fuelleMat,salon.material]
   // Adelanta la geometría del salón completo (unos milisegundos) sin mostrarla.

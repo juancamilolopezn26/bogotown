@@ -16,7 +16,7 @@ import {ambulancias} from './ambulancias.js'
 import {anticipoTransito,transito,limpiarTransito,zonaExterior,rutaLigera,muestraLigera} from './transito.js'
 import {repartirSubidas} from './subidas.js'
 import {telefono,tactil} from './telefono.js'
-import {insistir} from './turnos.js'
+import {insistir,cuadro,alCuadro} from './turnos.js'
 import {seguirDedo} from './dedo.js'
 import {prepararProgramas,anticiparInicio,anticiparVariantes,puertaProgramas,filaGPU} from './prepararProgramas.js'
 import {reflejar} from './metal.js'
@@ -56,6 +56,7 @@ import {prepararAutos,enlazarSubidas,apurarAutos} from './autosReales.js'
 import {crearMovilidad} from './movilidad.js'
 import {tocarPiloto} from './rodantes.js'
 import {senales} from './semaforos.js'
+import {pulsoDe,dormirAutos} from './pulsoCiudad.js'
 import {createRides,updateRides,pilotos,pintarPilotos,pose as posePiloto} from './rides.js'
 import {crearRestos} from './restosChoque.js'
 import {actor as p,vehiculoAccion,ocupado,step,reset,blocked,enter} from './control.js'
@@ -72,13 +73,13 @@ import {salud} from './salud.js'
 import {multijugador} from './multijugador.js'
 import {enemigos} from './enemigos.js'
 import {sonidos} from './sonidos.js'
-import {tableroTM} from './tableroBus.js'
 import {policia} from './policia.js'
 import {precargaGeometria} from './precargaGeometria.js'
 import {plan} from './planificador.js'
 import {calentarFuentes} from './fuentes.js'
 import {bebes} from './bebes.js'
 import {vendedores} from './vendedores.js'
+import {calleViva} from './calleViva.js'
 const opciones=new URLSearchParams(location.search)
 const larga=opciones.get('prueba')==='fluidez',probar=larga||opciones.get('prueba')==='15'
 const ruta=opciones.get('prueba'),paseo=['costado','giro','angulo'].includes(ruta)
@@ -100,7 +101,7 @@ const autosPreparados=opciones.get('autos')==='no'?null:prepararAutos()
 uso.etapa('abriendo la ciudad')
 const [data,roads,ids]=await Promise.all([...['barrio.json','vias.json','ciudad/nucleo.json'].map(f=>insistir(()=>fetch(f).then(r=>r.json()))),setup(),cargarRelieve()])
 $('#status').textContent=tr('Preparando la cuadra…');uso.etapa('armando la cuadra')
-await new Promise(r=>requestAnimationFrame(r))
+await cuadro()
 // Sin enlace en paralelo cada programa ocupa al proceso de la GPU de 30 a 300 ms. Armar el núcleo no le deja el hilo a nadie por
 // más de un segundo: pedir antes los materiales que lleva toda cuadra, para que se compilen en ese rato.
 const deUnoEnUno=telefono&&!renderer.extensions.has('KHR_parallel_shader_compile')
@@ -388,6 +389,7 @@ if(deUnoEnUno&&precompilar&&!soloVista){
  const anticipar=scene.userData.anticiparPrograma
  if(anticipar){
   anticipoPerro().forEach(anticipar)
+  anticipar(new T.Mesh(new T.BufferGeometry(),mats.raya)) // rayas de canchas y cupos: hay en casi todas las cuadras
   import('./casasPopulares.js').then(m=>m.anticipoCasas(T,mats)).then(l=>l.forEach(anticipar)).catch(e=>console.warn('No se pudieron adelantar las casas.',e))
  }
  ciudad.alCeder=()=>variantes?.paso()
@@ -565,7 +567,9 @@ function accesible(e){
 function alarma(x,z){
  ciclo.susto(x,z)
  let oido=alarmaPeatones(x,z)
+ if(malabares?.alarmar(x,z))oido=true
  if(ambulantes.alarmar(x,z))oido=true
+ if(paraderos?.alarmar(x,z))oido=true
  if(piso.terminal.alarma(x,z,altura(p.x,p.z)+piso.offset))oido=true
  for(const q of gente.lista){
   if(!q.cuerpo?.visible||!q.g.visible||hypot(q.x-x,q.z-z)>38)continue
@@ -594,6 +598,13 @@ function disparoJugador(x,y,z,tx,ty,tz,delito){
 const gente=personajes({T,scene,p,altura})
 const coches=bebes()
 const ambulantes=vendedores({T,scene,altura})
+// Quien espera el bus y el malabarista del semáforo no hacen falta para entrar: se traen con la ciudad ya abierta.
+let paraderos=null,malabares=null
+addEventListener('juego-listo',()=>{
+ import('./esperaSitp.js').then(m=>{paraderos=m.esperaSitp({altura})}).catch(e=>console.warn('Sin gente en los paraderos.',e))
+ import('./malabarista.js').then(m=>{malabares=m.malabarista({altura,compilar:g=>renderer.compileAsync(g,camera,scene),contexto:()=>puedeSonar()?ac:null})}).catch(e=>console.warn('Sin malabarista.',e))
+},{once:true})
+const usada=calleViva({altura})
 const jauria=perros()
 const deporte=deportistas()
 // Domingos y festivos de 7 a 2, hora de Bogotá (ciclovia.js). ?ciclovia=1 la abre siempre y ?ciclovia=0 la quita.
@@ -955,14 +966,24 @@ function cabinaPropia(dt){
 function switchCam(){if(p.seat?.avion){p.seat.cambiarVista();return}if(!p.seat){jugador.alternar();return}if(p.seat){suavizado.invalidar();hood=!hood;p.aim=p.pitch=0;if(p.seat.ride||p.seat.tm)p.seat.ocultaCapo=hood;p.seat.obj.visible=!hood}}
 $('#speed').style.pointerEvents='auto';$('#speed').onclick=switchCam;$('#action').onclick=use
 const botonPito=document.createElement('button')
-botonPito.className='round'
-botonPito.style.cssText='position:absolute;right:0;top:49px;width:64px;border-radius:22px;font-size:13px;font-weight:600'
-botonPito.onclick=pitar
+botonPito.id='pito'
+botonPito.onpointerdown=e=>{seguirDedo(botonPito,e.pointerId,botonPito.onlostpointercapture);botonPito.classList.add('held');pitar()}
+botonPito.onlostpointercapture=()=>botonPito.classList.remove('held')
 // En la ambulancia el pito pasa por los dos tonos de la sirena y la apaga. Las balizas van con ella, también sin sonido.
 const TONOS_SIRENA=[['larga','Sirena larga'],['doble','Sirena de dos tonos']]
 let sirena=null,tonoSirena=-1,autoSirena=null
+// Suena mientras siga hundido el botón, la tecla o el mando. Se mira en cada cuadro: así también calla al bajarse o al pausar.
+let pitando=null,autoPito=null
+function sostenerPito(){
+ if(p.seat===autoPito&&(keys.KeyB||joy.pito||botonPito.classList.contains('held')))return
+ pitando.parar();pitando=null
+}
 function pitar(){
- if(p.seat?.real!=='ambulancia')return ruidos.pito(p.seat)
+ if(p.seat?.real!=='ambulancia'){
+  pitando?.parar()
+  autoPito=p.seat;pitando=ruidos.pito(p.seat)??null
+  return
+ }
  callarSirena()
  tonoSirena=sound||tonoSirena<0?tonoSirena+1:TONOS_SIRENA.length
  if(tonoSirena===TONOS_SIRENA.length){apagarSirena();return say(tr('Sirena apagada'))}
@@ -989,7 +1010,7 @@ function sirenasDelTrafico(){
 }
 function callarSirena(){sirena?.parar();sirena=null}
 function apagarSirena(){callarSirena();if(autoSirena)autoSirena.sirena=false;autoSirena=null;tonoSirena=-1}
-if(tactil)$('#tools').append(botonPito)
+if(tactil)$('#pedals').append(botonPito)
 function updateUI(){
  let on=!!p.seat
  botonPito.hidden=!on||!!p.seat.avion
@@ -1240,7 +1261,12 @@ function informar(id,texto){
  const nodo=$(id)
  if(nodo.textContent!==texto)nodo.textContent=texto
 }
-const tableroBus=tableroTM($('#place'))
+// El tablero del pasajero se trae la primera vez que hay algo que mostrar.
+let tableroBus=null,trayendoTablero=null
+function mostrarTablero(h){
+ if(h)trayendoTablero??=import('./tableroBus.js').then(m=>{tableroBus=m.tableroTM($('#place'))}).catch(()=>{trayendoTablero=null})
+ tableroBus?.mostrar(h)
+}
 let then=performance.now(),uiTime=-1e4,t0=0
 // Descartar los intervalos de carga y los de pestañas en segundo plano.
 document.addEventListener('visibilitychange',()=>{then=performance.now();t0=0;adjust(0)})
@@ -1249,7 +1275,11 @@ function medirDiagnostico(fase){
  diagnostico.medir(fase,t)
  recorrido?.medir?.(fase,t)
 }
+// Gente y carros de cada hora: se recalcula sólo cuando cambia, venga de la pausa, del mapa o del enlace.
+let horaPulso
+function pulsar(){horaPulso=horaLocal;const {gente,autos}=pulsoDe(horaLocal);p.gente=gente;dormirAutos(traffic,autos)}
 function tick(now){
+ if(horaPulso!==horaLocal)pulsar()
  if(ahorrando&&cargaInicial.hidden&&!paused&&!siguienteAhorro(now)){
   requestAnimationFrame(tick);return
  }
@@ -1258,6 +1288,7 @@ function tick(now){
  // Desde lo alto no se distinguen carros ni peatones. Su reloj se detiene hasta bajar.
  const quieta=sinVida||!!avioneta?.lejosDeLaCalle()
  joy.leer(dt)
+ raton.avanzar(dt)
  if(!paused&&!viajando){
   if(cargaInicial.hidden)plan.empezar(now)
   const medirCuadro=(midiendo||diagnostico||recorrido?.registrar)&&cargaInicial.hidden
@@ -1343,13 +1374,17 @@ function tick(now){
   if(piso.terminal.campana()&&sound&&piso.enTerminal)ruidos.campana()
   if(sound&&!p.seat?.avion)ruidos.actualizar(dt,p,jugador.estado,f,freno,traffic,hour>.55,piso.buses,entorno,piso.troncal)
   if(autoSirena)llevarSirena()
+  if(pitando)sostenerPito()
   sirenasDelTrafico()
   desgasteAutos.actualizar(dt,p)
   if(!quieta){
   vida(p,dt,now,entorno)
   coches.actualizar(dt,p,entorno,!cargaInicial.hidden)
   ambulantes.actualizar(dt,p,entorno,now)
+  paraderos?.actualizar(dt,p,now)
+  usada.actualizar(p,entorno,now)
   jauria.actualizar(dt,p)
+  malabares?.actualizar(dt,p,now)
   // También mientras carga: al entrar, la calle ya está cerrada y no hay tirones por armar a la gente.
   ciclo.actualizar(dt,p,!!p.seat?.avion)
   deporte.actualizar(dt,p,entorno)
@@ -1370,8 +1405,8 @@ function tick(now){
     const pct=pendiente(p.x,p.z,p.a)*100+(piso.nivelCamara(p.x+3*sin(p.a),p.z-3*cos(p.a))-piso.nivelCamara(p.x-3*sin(p.a),p.z+3*cos(p.a)))*100/6
     informar('#cota',tr('{n} m s. n. m.',{n:formatoAltura.format(Math.round(2550+altura(p.x,p.z)+piso.offset))})+'   ·   '+(pct>.05?'↗ +':pct<-.05?'↘ −':'→ ')+tr('{n} %',{n:Math.abs(pct).toFixed(1).replace('.',coma)}))
    }
-   tableroBus.mostrar(piso.itinerario)
-   informar('#road',local().adentro?local().lugar:piso.enMuseo?tr('Estación {nombre}',{nombre:'Museo Nacional'}):piso.enTerminal?tr('Aeropuerto El Dorado · {nivel}',{nivel:tr(piso.offset>9?'Nivel 3':piso.offset>4?'Salidas':'Llegadas')}):piso.enBus?tableroBus.titulo(piso.itinerario):piso.letreroCerro?piso.letreroCerro:piso.estacion?tr('Estación {nombre}',{nombre:piso.estacion.nombre}):tr(piso.offset< -1?nombrePaso(p.x,p.z)||'Deprimido de la 94':nombreVia()))
+   mostrarTablero(piso.itinerario??piso.proximos)
+   informar('#road',local().adentro?local().lugar:piso.enMuseo?tr('Estación {nombre}',{nombre:'Museo Nacional'}):piso.enTerminal?tr('Aeropuerto El Dorado · {nivel}',{nivel:tr(piso.offset>9?'Nivel 3':piso.offset>4?'Salidas':'Llegadas')}):piso.enBus?(tableroBus?.titulo(piso.itinerario)??'TransMilenio'):piso.letreroCerro?piso.letreroCerro:piso.estacion?tr('Estación {nombre}',{nombre:piso.estacion.nombre}):tr(piso.offset< -1?nombrePaso(p.x,p.z)||'Deprimido de la 94':nombreVia()))
    informar('#place .micro',abs(p.x)<131&&abs(p.z+115)<150?'Bogotá  /  Chicó':(p.x>345&&p.x<570&&p.z> -253&&p.z< -103?'Bogotá  /  Parque de la 93':tr('Bogotá  /  Distrito Capital')));informar('#km',String(Math.round(abs(p.v)*3.6)))
    const cerca=p.seat?null:vehiculoAccion(piso)
    const charlar=volando||piso.enBus?null:gente.etiqueta(),puesto=volando||charlar?null:puestoCercano(),comida=puesto&&COMIDAS[puesto.tipo]
@@ -1423,7 +1458,10 @@ function tick(now){
    if(midiendo)contador?.dibujar(now,ms)
   }
  }else{t0=0;uso.pausa();contador?.reiniciar();diagnostico?.pausa()}
- if(!cargaInicial.hidden&&!viajando&&comprobarInicio())return
+ if(!cargaInicial.hidden&&!viajando){
+  if(!comprobarInicio())alCuadro(tick)
+  return
+ }
  requestAnimationFrame(tick)
 }
 await prepararInicio()
@@ -1478,6 +1516,7 @@ async function prepararInicio(){
    gente.actualizar(0,ahora)
   }
   coches.actualizar(0,p,entorno,true)
+  usada.actualizar(p,entorno,ahora)
   if(!personas)personas=vida(p,0,ahora,entorno,true)
   if(!autos){
    const dosRuedas=updateRides(p)
@@ -1556,7 +1595,7 @@ function comprobarInicio(){
  function presentar(){
   const espera=valla?gl.clientWaitSync(valla,0,0):0
   if(valla&&espera===gl.TIMEOUT_EXPIRED&&performance.now()<limite){
-   requestAnimationFrame(presentar);return
+   alCuadro(presentar);return
   }
   if(valla)gl.deleteSync(valla)
   try{precompilar?.consultar(espera===gl.ALREADY_SIGNALED||espera===gl.CONDITION_SATISFIED)}catch(e){console.warn('No se pudieron consultar los programas.',e)}
@@ -1576,13 +1615,14 @@ function comprobarInicio(){
   then=performance.now();t0=0
   requestAnimationFrame(tick)
  }
- requestAnimationFrame(presentar)
+ alCuadro(presentar)
  return true
 }
 if(paseo)say(tr('Carrera 16 · Toca para tomar el control'))
 else if(tactil&&!probar)say(tr('Mueve el círculo para caminar. Desliza para mirar.'))
 function photo(){clean=!clean;$('#hud').style.display=clean?'none':'block';$('#shade').hidden=clean}
-$('#photo').onclick=photo
+$('#photo').onclick=()=>{pause();photo()}
+import('./pantallaCompleta.js').then(m=>m.pantallaCompleta($('#completa'))).catch(e=>console.warn('Sin pantalla completa.',e))
 view.addEventListener('click',()=>{if(clean)photo()})
 addEventListener('keydown',e=>{if(e.code==='KeyH'&&!paused&&!e.repeat)photo()})
 
