@@ -29,8 +29,9 @@ const RADIO=mobile?52:72,RADIO_PARQUE=mobile?40:56
 // las de buzo o chaqueta liviana y tenis.
 const PERSONAS=mobile?['hombre17','mujer07','mujer14']:
  ['hombre17','mujer04','hombre04','mujer08','hombre12','mujer14','hombre07','mujer07']
-// Parque de la 93 (con sus andenes) y El Virrey, plano local en metros.
-const PARQUES=[[358,548,-234,-138],[-522,1160,425,547]]
+// Parque de la 93 (con sus andenes), El Virrey, el Simón Bolívar y la Virgilio Barco, plano local en metros.
+// Timiza y Villa del Río, en Kennedy.
+const PARQUES=[[358,548,-234,-138],[-522,1160,425,547],[-6860,-6280,11560,12240],[-7010,-6640,12500,12790],[-3440,-2690,3420,4420],[-2640,-2300,3700,4110]]
 const enParque=(x,z)=>PARQUES.some(([a,b,c,d])=>x>a&&x<b&&z>c&&z<d)
 
 // ---------- Rutas de trote ----------
@@ -780,6 +781,7 @@ export function deportistas(){
   pelotas.instanceMatrix.needsUpdate=true
  }
 
+ let genteAntes
  function actualizar(dt,p,vecinas){
   tiempo+=dt
   if(vecinas&&vecinas!==entorno){
@@ -805,7 +807,12 @@ export function deportistas(){
   // Cerca de los parques el tope completo; en el resto de andenes, el 40 %.
   let cercaParque=false
   for(const [a,b,c,d] of PARQUES)if(p.x>a-60&&p.x<b+60&&p.z>c-60&&p.z<d+60)cercaParque=true
-  const meta=cercaParque?TOPE_TROTE:Math.ceil(TOPE_TROTE*.4)
+  const meta=Math.ceil((cercaParque?TOPE_TROTE:TOPE_TROTE*.4)*(p.gente??1))
+  // Al caer la noche se van los que sobran; después nadie desaparece a la vista.
+  if(genteAntes!==p.gente){
+   genteAntes=p.gente
+   while(gente>meta&&grupos.length){gente-=grupos.at(-1).miembros.length;quitarGrupo(grupos.length-1)}
+  }
   // Al empezar se llena de una vez (el primer cuadro aún no se ha visto);
   // después aparece un grupo cada 0,7 s, lejos o fuera de la vista.
   if(gente<meta-1&&tiempo>proximoGrupo){

@@ -3,6 +3,7 @@ import {tableros as baseVial} from './tableros.js'
 import {tablerosTitan} from './titanVial.js'
 import {tablerosPortalNorte} from './portalVial.js'
 import {tablerosBorde} from './bordeVial.js'
+import {tablerosSoacha} from './soachaVial.js'
 import {ferrocarrilPorSector} from './crucesEspecialesDatos.js'
 import {altura as terreno} from './relieve.js'
 import {cargaVial,geometriaVial} from './cargaVial.js'
@@ -65,7 +66,7 @@ function salidasDorado(){
  return ['Aeropuerto El Dorado','Salidas',6,12.3,1,false,true,eje,pilares]
 }
 export const claveTablero=([grupo,nombre,,,,,,eje])=>grupo+'|'+nombre+'|'+eje[0][0]+','+eje[0][1]
-export const tablerosOriginales=[...baseVial.filter(t=>reemplazosZonas[claveTablero(t)]!==null).map(t=>reemplazosZonas[claveTablero(t)]??reemplazos[claveTablero(t)]??t),salidasDorado(),...tablerosBoyaca,...tablerosTitan,...tablerosPortalNorte,...tablerosBorde,...tablerosTM.filter(t=>ajenaTM(t[7])),...tablerosOrejas,...tablerosNuevos,...tablerosZonas]
+export const tablerosOriginales=[...baseVial.filter(t=>reemplazosZonas[claveTablero(t)]!==null).map(t=>reemplazosZonas[claveTablero(t)]??reemplazos[claveTablero(t)]??t),salidasDorado(),...tablerosBoyaca,...tablerosTitan,...tablerosPortalNorte,...tablerosBorde,...tablerosSoacha,...tablerosTM.filter(t=>ajenaTM(t[7])),...tablerosOrejas,...tablerosNuevos,...tablerosZonas]
 // Rasante suavizada, accesos y estribos (source/rasante_tableros.mjs). Si el
 // eje cambió y ya no coincide con el posproceso se conserva el perfil original.
 const estribos=[]
@@ -281,6 +282,8 @@ function* levantar(T,datos,altura,material){
  // En el 116 las pilas de la Autopista llevan zócalos pintados. En la
  // 92 y la 100 quedan en concreto. Se conserva el gálibo de cada tablero.
  const autopista116=grupo==='Avenida Calle 116'&&base[0].x> -1600&&base[0].x< -1100
+ // Al sol, el concreto de los muros se ve blanco en una superficie tan ancha y plana: la berma va más oscura.
+ const cicloCentral=autopista116&&nombre==='Ciclorruta central',berma=0x66655f
  const cruce80=grupo==='Avenida Calle 80'&&base[0].x< -2850
  const cruce68=cruce80&&base[0].x> -3250
  const puenteCarrera11=grupo==='Avenida Carrera 11'&&base.some(e=>e.x>600&&e.x<645&&e.z>-2110&&e.z<-1830)
@@ -400,6 +403,17 @@ function* levantar(T,datos,altura,material){
      franja(a,interpolar(a,b,.52),l-.125,l+.125,-.934,0xfff4d2)
     }
    }
+  }
+  if(cicloCentral){
+   // Bordes de concreto hasta los muros de las calzadas y línea amarilla, como en el sendero del separador.
+   const A=min(1.18,a.borde-.08),B=min(1.18,b.borde-.08)
+   franja(a,b,A,a.borde,.012,berma,B,b.borde);franja(a,b,-a.borde,-A,.012,berma,-b.borde,-B)
+   // Al arrancar todavía no la tapan los muros: cerrar los costados hasta el pasto.
+   if(min(a.elevado,b.elevado)<1.6)for(const signo of [-1,1]){
+    const pie=(e,l)=>{const p=punto(e,l);p[1]=altura(p[0],p[2])-.12;return p}
+    const u=a.borde*signo,v=b.borde*signo;cara(punto(a,u),punto(b,v),pie(b,v),pie(a,u),berma)
+   }
+   if(i%2)franja(a,b,-.046,.046,.012,0xdabb71)
   }
   for(const signo of [-1,1]){
    const u=a.borde*signo,v=b.borde*signo

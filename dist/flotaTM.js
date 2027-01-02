@@ -1,28 +1,31 @@
 // Flota troncal: buses que recorren recorridosTM.js de portal a portal.
 // Lejos del jugador solo avanza un número por bus. Cerca (560 m) entran a la
 // simulación completa: arrimo al andén, puertas, turnos por vagón y choques.
+import {cuadro} from './turnos.js'
 import {recorridosTM} from './recorridosTM.js'
-import {ATRAS,DELANTE,MEDIO,cajas,corredor,desvio,enlazar,posar,sobreEje} from './marchaTM.js'
+import {ATRAS,DELANTE,MEDIO,cajas,corredor,desvio,enlazar,posar,servicio,sobreEje} from './marchaTM.js'
 import {enMapa} from './cobertura.js'
 import {cierre,esperaPaso} from './calzadaCerrada.js'
 
 const {abs,atan2,ceil,cos,hypot,max,min,sin,sqrt}=Math
 export const rango=400
 const calzada=.188,espera=12.5,entrada=560,salida=680,crucero=8.6,pasoLimite=8
-// `cada` da un bus por carril cada 280 m; con 1,2 queda en unos 340 m.
-const holgura=1.2
+// `cada` da un bus por carril cada 280 m; con 0,9 queda en unos 250 m y la espera media en el andén baja de 58 a 44 s.
+// Con 0,7 ya se traban los cruces de Polo y el CAN.
+const holgura=.9
 const limitar=(x,a,b)=>min(b,max(a,x))
 const dif=(a,b)=>atan2(sin(a-b),cos(a-b))
 
 export function flotaTM(capa,crear,altura,offsetPuente){
  const red=enlazar(recorridosTM.map(corredor)),flota=[],vehiculos=[],disponibles=[],detenidos=[]
- const manuales=new Set(),bodega=new Map(),puestos=new Map(),centro=[0,0],sonda={x:0,z:0,a:0,b:0}
+ const manuales=new Set(),bodega=[],puestos=new Map(),centro=[0,0],sonda={x:0,z:0,a:0,b:0}
  // Un puesto es un lugar de parada junto a un vagón. Lo comparten las rutas.
  for(const r of red)for(const p of r.paradas){
   const k=`${p.id}/${p.pieza}/${Math.round(p.x/8)}/${Math.round(p.z/8)}`
   if(!puestos.has(k))puestos.set(k,{estacion:p.id,nombre:p.nombre,pieza:p.pieza,lado:p.lado,bus:null})
   p.puesto=puestos.get(k)
  }
+ for(const r of red)r.rotulo=`${r.ruta} ${r.destino}`
  // Los recorridos enlazados forman ciclos. Repartir los buses a intervalos iguales.
  const vistos=new Set()
  for(const inicio of red){
@@ -46,6 +49,7 @@ export function flotaTM(capa,crear,altura,offsetPuente){
  }
  // Cota de un bus que aparece o que vuelve a estar cerca: se camina su ruta desde 400 m atrás, como si hubiera llegado
  // rodando. Con la clase del tramo no basta: la zanja de la 26 es «superficie» en el recorrido y el bus quedaba en el aire.
+ // El arranque (NaN=tablero, -Infinity=rasante) mira la clase en el arranque y también la del punto del bus.
  const apoyo={},ejeRuta=[0,0]
  // Arrimado al andén, el bus se corre hasta 4,7 m del eje y puede quedar fuera del tablero o de la rampa, que siguen el
  // eje. Si ahí no hay cota manda la del eje: sin eso perdía la rampa al salir de Comuneros y pasaba bajo la glorieta.
@@ -57,7 +61,7 @@ export function flotaTM(capa,crear,altura,offsetPuente){
  }
  function cotaEn(r,d){
   const desde=max(0,d-400),n=ceil((d-desde)/1.2)
-  let h=claseEn(r,desde)===1?NaN:-Infinity
+  let h=claseEn(r,desde)===1||claseEn(r,d)===1?NaN:-Infinity
   for(let i=0;i<=n;i++){
    const s=n?desde+(d-desde)*i/n:d
    posar(r,s,apoyo)
@@ -82,16 +86,16 @@ export function flotaTM(capa,crear,altura,offsetPuente){
  function guardar(q){
   if(!q.modelo)return
   if(q.salon===2)q.modelo.interior?.(1)
-  const {grupo,rotulo}=q.modelo
+  const {grupo}=q.modelo
   grupo.visible=false;grupo.removeFromParent()
-  if(!bodega.has(rotulo))bodega.set(rotulo,[])
-  bodega.get(rotulo).push(q.modelo)
+  bodega.push(q.modelo)
   q.modelo=null;q.obj=undefined
  }
+ function rotular(m,rotulo){if(m.rotulo!==rotulo){m.rotulo=rotulo;m.rotular?.(rotulo)}}
  function crearModelo(q){
   if(q.modelo)return
-  const rotulo=`${q.r.ruta} ${q.r.destino}`,m=bodega.get(rotulo)?.pop()??crear(6000+q.turno,rotulo)
-  m.rotulo=rotulo;m.grupo.visible=false;m.conductor?.(q.tomado?0:1);q.salon=1
+  const {rotulo}=servicio(q),m=bodega.pop()??crear(6000+q.turno,rotulo)
+  m.rotulo??=rotulo;rotular(m,rotulo);m.grupo.visible=false;m.conductor?.(q.tomado?0:1);q.salon=1
   q.modelo=m;q.obj=m.grupo;q.tomar=tomar;q.devolver=devolver
  }
  function retirar(q){
@@ -283,9 +287,10 @@ export function flotaTM(capa,crear,altura,offsetPuente){
    else if(d2<(rango+90)**2&&d2<distancia){candidato=q;distancia=d2}
    return
   }
-  // En la terminal cambia el letrero, sin que se note de cerca.
-  if(q.modelo&&!q.tomado&&q!==propio&&d2>90**2&&q.modelo.rotulo!==`${q.r.ruta} ${q.r.destino}`)guardar(q)
   crearModelo(q)
+  // En la terminal cambia el letrero, a la vista de quien espera en el andén.
+  const {rotulo}=servicio(q)
+  if(!q.tomado)rotular(q.modelo,rotulo)
   const {grupo,animar,interior}=q.modelo
   if(!grupo.parent)capa.add(grupo)
   const fx=x+DELANTE*sin(q.a),fz=z-DELANTE*cos(q.a),bx=x-ATRAS*sin(q.b),bz=z+ATRAS*cos(q.b)
@@ -306,7 +311,7 @@ export function flotaTM(capa,crear,altura,offsetPuente){
   const salon=q===propio||q.apertura>.05&&d2<18**2||q.salon===2&&d2<22**2&&q.p>0?2:1
   if(interior&&(salon!==q.salon||q===propio)){
    const s=q.r.paradas[q.indice-(q.p>0?1:0)]
-   const texto=salon<2?undefined:q!==propio||!s?`${q.r.ruta} ${q.r.destino}`:q.p>0?s.nombre:'Próxima: '+s.nombre
+   const texto=salon<2?undefined:q!==propio||!s?rotulo:q.p>0?s.nombre:'Próxima: '+s.nombre
    if(salon!==q.salon||texto!==q.aviso)interior(salon,texto)
    q.salon=salon;q.aviso=texto
   }
@@ -347,7 +352,7 @@ export function flotaTM(capa,crear,altura,offsetPuente){
   for(const q of [...vehiculos]){
    if(q.modelo||hypot(x-q.x,z-q.z)>rango+8)continue
    crearModelo(q)
-   if(performance.now()>=hasta){await new Promise(requestAnimationFrame);hasta=performance.now()+2}
+   if(performance.now()>=hasta){await cuadro();hasta=performance.now()+2}
   }
  }
  function bloqueo(x,z,r,desnivel=0,excepto=null){
@@ -361,6 +366,31 @@ export function flotaTM(capa,crear,altura,offsetPuente){
   }
   return false
  }
+ // Lo que falta para que pase cada servicio por un vagón, del más cercano al más lejano: [{ruta,destino,falta}], en segundos.
+ function proximos(estacion,pieza){
+  const r=[]
+  for(const o of red)for(const s of o.paradas){
+   if(s.id!==estacion||s.pieza!==pieza)continue
+   let v=o
+   if(s===o.paradas.at(-1)){
+    // En la terminal solo sirve el servicio que sale de ese mismo andén.
+    v=red[o.sigue]
+    if(!o.continuo||v.paradas[0].id===estacion)continue
+   }
+   let falta=Infinity
+   for(const q of o.ciclo.buses){
+    if(q.tomado)continue
+    let d=o.base+s.d-q.r.base-q.d
+    if(d<-.01)d+=o.ciclo.largo
+    falta=min(falta,max(0,d)/crucero)
+   }
+   if(falta===Infinity)continue
+   const igual=r.find(q=>q.ruta===v.ruta&&q.destino===v.destino)
+   if(igual)igual.falta=min(igual.falta,falta)
+   else r.push({ruta:v.ruta,destino:v.destino,falta})
+  }
+  return r.sort((a,b)=>a.falta-b.falta)
+ }
  // `detenidos`: buses parados frente a un vagón en este cuadro.
- return {vehiculos,detenidos,flota,red,actualizar,preparar,bloqueo}
+ return {vehiculos,detenidos,flota,red,actualizar,preparar,bloqueo,proximos}
 }

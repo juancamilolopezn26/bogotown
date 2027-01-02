@@ -22,14 +22,17 @@ globalThis.document={createElement(){
  canvas.getContext=()=>new Proxy({},{get:(o,k)=>k in o?o[k]:(...a)=>{avisos.push([k,o.fillStyle,o.strokeStyle,o.lineWidth,...a])}})
  return canvas
 }}
-const huella=hash=>({face(...cara){hash.update(JSON.stringify(cara)+'\n')}})
+// El último decimal de sin y cos cambia entre Mac y Linux: se comparan centésimas de milímetro. El corrimiento evita
+// que una medida exacta quede justo en el borde del redondeo.
+const redondo=(_,v)=>typeof v==='number'?Math.floor(v*1e5+.37)+0:v
+const huella=hash=>({face(...cara){hash.update(JSON.stringify(cara,redondo)+'\n')}})
 const hash=createHash('sha256')
 const mats={}
 function verificarMateriales(materiales){
  for(const material of Object.values(materiales)){
   hash.update(JSON.stringify([material.color.getHex(),material.specular.getHex(),material.shininess,material.alphaTest]))
   if(material.map?.isDataTexture)hash.update(material.map.image.data)
-  if(material.map?.isCanvasTexture)hash.update(JSON.stringify(letreros.get(material.map.image)))
+  if(material.map?.isCanvasTexture)hash.update(JSON.stringify(letreros.get(material.map.image),redondo))
  }
 }
 const construir=(m,b,[id,pisos,ring,frentes],nivel,diferir=false)=>hacienda(T,m,b,id,pisos,ring,nivel,frentes,diferir)
@@ -43,7 +46,7 @@ for(let nivel=0;nivel<3;nivel++)for(const predio of predios.values()){
 }
 assert.equal(total,63)
 verificarMateriales(mats)
-assert.equal(hash.digest('hex'),'a96fc29ef28003b54b84e30aca633955d64028cee638d5b2a25106a534962f9a')
+assert.equal(hash.digest('hex'),'229fc1b86ab8bfeef42391af60fbd0e65958358e1cae34af62829d43e0d40359')
 
 const compartidos={}
 const noop={face(){}}
